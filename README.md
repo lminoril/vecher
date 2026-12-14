@@ -6,7 +6,7 @@
 не хочется выбирать. Собираешь коллекцию, отмечаешь настроение и свободное время — приложение
 перемешивает полку и выбирает один вариант за тебя. Понравился — записываешь вечер в историю.
 
-**Открыть:** [lminoril.github.io/vecher](https://lminoril.github.io/vecher/)
+**Открыть:** [lminoril.github.io/vecher/](https://lminoril.github.io/vecher/)
 
 Одно и то же приложение работает на **Windows, macOS, Android и iOS**: это адаптивный
 веб-интерфейс + устанавливаемое PWA. На компьютере и телефоне его можно поставить как
@@ -72,9 +72,12 @@ npx playwright-core install webkit
 npm run qa:webkit
 ```
 
+Прогоны проверяют интерфейс в Chromium и WebKit (десктоп + эмуляция iPhone), офлайн-режим
+после установки service worker и доступность по подпути `/vecher/`, как на GitHub Pages.
+
 ### Как открыть на телефоне и Mac
 
-1. **Публичный HTTPS-адрес** — проще всего: [lminoril.github.io/vecher](https://lminoril.github.io/vecher/).
+1. **Публичный HTTPS-адрес** — проще всего: [lminoril.github.io/vecher/](https://lminoril.github.io/vecher/).
    Подходит для Android, iOS, Windows и macOS, открывается в любом браузере.
 2. **Та же Wi-Fi сеть** — запусти `npm run dev` на компьютере и открой `Network`-адрес из
    вывода Vite (например, `http://192.168.0.153:5173`) на телефоне. Так приложение
