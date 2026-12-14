@@ -8,6 +8,7 @@ import { createSeedHistory, createSeedItems } from './data/seed';
 import { mergeHistory, mergeItems } from './lib/backup';
 import type { BackupFile, ImportMode } from './lib/backup';
 import { catalogItemToItem } from './lib/catalog';
+import { findArtwork } from './lib/enrichment';
 import { makeId, useStoredState } from './lib/storage';
 import { useInstallPrompt } from './lib/useInstallPrompt';
 import { VIEWS } from './types';
@@ -31,6 +32,12 @@ interface ToastState {
 }
 
 type IntroPhase = 'show' | 'leaving' | 'done';
+
+interface EnrichProgress {
+  done: number;
+  total: number;
+  found: number;
+}
 
 function initialIntroPhase(): IntroPhase {
   if (typeof window === 'undefined') return 'done';
@@ -62,7 +69,10 @@ export default function App() {
   const [toast, setToast] = useState<ToastState | null>(null);
   const [installOpen, setInstallOpen] = useState(false);
   const [introPhase, setIntroPhase] = useState<IntroPhase>(initialIntroPhase);
+  const [enrichProgress, setEnrichProgress] = useState<EnrichProgress | null>(null);
   const toastCounter = useRef(0);
+  const enrichQueueRef = useRef<Item[]>([]);
+  const enrichRunningRef = useRef(false);
   const { installed, canPrompt, device, promptInstall } = useInstallPrompt();
 
   useEffect(() => {
@@ -111,6 +121,72 @@ export default function App() {
       setToast({ id: toastCounter.current, message, ...options });
     },
     [],
+  );
+
+  const enrichItems = useCallback(
+    async (targets: Item[]) => {
+      const fresh = targets.filter(
+        (item) =>
+          !item.coverUrl &&
+          (item.id.startsWith('letterboxd-') || item.id.startsWith('spotify-')) &&
+          !enrichQueueRef.current.some((queued) => queued.id === item.id),
+      );
+      if (fresh.length === 0) return;
+      enrichQueueRef.current.push(...fresh);
+      if (enrichRunningRef.current) return;
+      enrichRunningRef.current = true;
+      let done = 0;
+      let found = 0;
+      try {
+        while (enrichQueueRef.current.length > 0) {
+          setEnrichProgress({ done, total: done + enrichQueueRef.current.length, found });
+          const batch = enrichQueueRef.current.splice(0, 18);
+          await Promise.all(
+            Array.from({ length: Math.min(3, batch.length) }, async () => {
+              while (batch.length > 0) {
+                const item = batch.shift();
+                if (!item) return;
+                try {
+                  const patch = await findArtwork(item);
+                  if (patch?.coverUrl) {
+                    found += 1;
+                    setItems((prev) =>
+                      prev.map((existing) =>
+                        existing.id === item.id && !existing.coverUrl
+                          ? {
+                              ...existing,
+                              ...patch,
+                              coverUrl: patch.coverUrl ?? existing.coverUrl,
+                              updatedAt: Date.now(),
+                            }
+                          : existing,
+                      ),
+                    );
+                  }
+                } catch {
+                  // не нашли или сеть недоступна — останется сгенерированная обложка
+                }
+                done += 1;
+                setEnrichProgress({
+                  done,
+                  total: done + enrichQueueRef.current.length + batch.length,
+                  found,
+                });
+              }
+            }),
+          );
+        }
+      } finally {
+        enrichRunningRef.current = false;
+        setEnrichProgress(null);
+      }
+      showToast(
+        found > 0
+          ? `Обложки найдены: ${found} из ${done}`
+          : `Обложки не нашлись для ${done} позиций — можно попробовать позже`,
+      );
+    },
+    [setItems, showToast],
   );
 
   const openAdd = useCallback(() => setModal({ mode: 'add', initialType: 'movie' }), []);
@@ -295,6 +371,7 @@ export default function App() {
       return [...byId.values()].sort((a, b) => b.createdAt - a.createdAt);
     });
     showToast('Импорт завершён — полка обновлена');
+    void enrichItems(incoming);
   }
 
   return (
@@ -376,6 +453,17 @@ export default function App() {
                 history={history}
                 onImport={importBackup}
                 onImportLibrary={importLibraryItems}
+                missingCovers={
+                  items.filter(
+                    (item) =>
+                      !item.coverUrl &&
+                      (item.id.startsWith('letterboxd-') || item.id.startsWith('spotify-')),
+                  ).length
+                }
+                enrichProgress={enrichProgress}
+                onEnrichCovers={() => {
+                  void enrichItems(items);
+                }}
                 onResetAll={resetAll}
                 onNotify={showToast}
               />

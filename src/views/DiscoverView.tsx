@@ -1,5 +1,5 @@
 import { useDeferredValue, useEffect, useMemo, useState } from 'react';
-import { Compass, LibraryBig, Search, TriangleAlert, X } from 'lucide-react';
+import { Compass, LibraryBig, Search, Sparkles, TriangleAlert, X } from 'lucide-react';
 import { CatalogCard } from '../components/CatalogCard';
 import { PageHeader } from '../components/PageHeader';
 import { loadCatalog } from '../lib/catalog';
@@ -23,6 +23,7 @@ export function DiscoverView({ items, onAdd, onAddFromCatalog }: DiscoverViewPro
   const [retryKey, setRetryKey] = useState(0);
   const [typeFilter, setTypeFilter] = useState<TypeTab>('all');
   const [query, setQuery] = useState('');
+  const [onlyUnfamiliar, setOnlyUnfamiliar] = useState(false);
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
   const deferredQuery = useDeferredValue(query);
 
@@ -54,23 +55,24 @@ export function DiscoverView({ items, onAdd, onAddFromCatalog }: DiscoverViewPro
     return result;
   }, [catalog]);
 
+  const shelfIds = useMemo(
+    () => new Set(items.map((item) => item.catalogId).filter((id): id is string => Boolean(id))),
+    [items],
+  );
+
   const filtered = useMemo(() => {
     if (!catalog) return [];
     const needle = deferredQuery.trim().toLocaleLowerCase('ru');
     return catalog.filter((item) => {
       if (typeFilter !== 'all' && item.type !== typeFilter) return false;
+      if (onlyUnfamiliar && shelfIds.has(item.id)) return false;
       if (!needle) return true;
       return [item.title, item.creator, item.genre, item.description, String(item.year ?? '')]
         .join(' ')
         .toLocaleLowerCase('ru')
         .includes(needle);
     });
-  }, [catalog, typeFilter, deferredQuery]);
-
-  const shelfIds = useMemo(
-    () => new Set(items.map((item) => item.catalogId).filter((id): id is string => Boolean(id))),
-    [items],
-  );
+  }, [catalog, typeFilter, deferredQuery, onlyUnfamiliar, shelfIds]);
 
   const tabs: { id: TypeTab; label: string; icon: typeof Compass }[] = [
     { id: 'all', label: 'Всё', icon: Compass },
@@ -83,11 +85,12 @@ export function DiscoverView({ items, onAdd, onAddFromCatalog }: DiscoverViewPro
 
   const shown = filtered.slice(0, visibleCount);
   const hasMore = shown.length < filtered.length;
-  const hasFilters = typeFilter !== 'all' || query.trim() !== '';
+  const hasFilters = typeFilter !== 'all' || query.trim() !== '' || onlyUnfamiliar;
 
   function resetFilters() {
     setTypeFilter('all');
     setQuery('');
+    setOnlyUnfamiliar(false);
     setVisibleCount(PAGE_SIZE);
   }
 
@@ -171,10 +174,25 @@ export function DiscoverView({ items, onAdd, onAddFromCatalog }: DiscoverViewPro
           </div>
 
           <div className="library-sub">
-            <span className="catalog-count">
-              <LibraryBig size={14} />
-              {catalog.length} {plural(catalog.length, ['идея', 'идеи', 'идей'])} для вечера
-            </span>
+            <div className="catalog-sub__left">
+              <button
+                type="button"
+                className={`unfamiliar-toggle ${onlyUnfamiliar ? 'is-active' : ''}`}
+                aria-pressed={onlyUnfamiliar}
+                onClick={() => {
+                  setOnlyUnfamiliar((value) => !value);
+                  setVisibleCount(PAGE_SIZE);
+                }}
+                title="Показать всё из каталога, чего ещё нет на твоей полке"
+              >
+                <Sparkles size={14} strokeWidth={1.9} />
+                Незнакомое
+              </button>
+              <span className="catalog-count">
+                <LibraryBig size={14} />
+                {catalog.length} {plural(catalog.length, ['идея', 'идеи', 'идей'])} для вечера
+              </span>
+            </div>
             <span className="library-found">
               {hasFilters
                 ? `Найдено: ${filtered.length} ${plural(filtered.length, ['позиция', 'позиции', 'позиций'])}`
@@ -193,8 +211,12 @@ export function DiscoverView({ items, onAdd, onAddFromCatalog }: DiscoverViewPro
               <span className="empty-state__icon">
                 <Search size={30} strokeWidth={1.5} />
               </span>
-              <h2>В библиотеке такого пока нет</h2>
-              <p>Попробуй другой запрос, выбери другой раздел или сбрось фильтры.</p>
+              <h2>{onlyUnfamiliar ? 'Незнакомого под такие фильтры не нашлось' : 'В библиотеке такого пока нет'}</h2>
+              <p>
+                {onlyUnfamiliar
+                  ? 'Возможно, всё подходящее уже на твоей полке — или стоит смягчить фильтры.'
+                  : 'Попробуй другой запрос, выбери другой раздел или сбрось фильтры.'}
+              </p>
               <button type="button" className="btn btn--ghost btn--lg" onClick={resetFilters}>
                 Показать всё
               </button>

@@ -76,6 +76,40 @@ await page.getByRole('button', { name: 'Полка', exact: true }).click();
 await page.waitForTimeout(700);
 console.log('shelf cards:', await page.locator('.item-card').count());
 
+// Ждём фонового подбора обложек для импортированных карточек.
+await page.waitForFunction(
+  () => {
+    const items = JSON.parse(localStorage.getItem('vecher.items.v1') ?? '[]');
+    const imported = items.filter((item) => item.id.startsWith('letterboxd-') || item.id.startsWith('spotify-'));
+    return imported.length > 0 && imported.every((item) => Boolean(item.coverUrl));
+  },
+  undefined,
+  { timeout: 25000 },
+).catch(() => {});
+const importedWithCovers = await page.evaluate(() => {
+  const items = JSON.parse(localStorage.getItem('vecher.items.v1') ?? '[]');
+  return items
+    .filter((item) => item.id.startsWith('letterboxd-') || item.id.startsWith('spotify-'))
+    .map((item) => ({ title: item.title, cover: Boolean(item.coverUrl), host: item.coverUrl ? new URL(item.coverUrl).host : '' }));
+});
+console.log('imported artwork:', importedWithCovers);
+const coveredCount = importedWithCovers.filter((item) => item.cover).length;
+if (coveredCount < importedWithCovers.length) problems.push(`artwork missing: ${coveredCount}/${importedWithCovers.length}`);
+
+// Кнопка «Незнакомое»: каталог минус то, что уже есть на полке.
+await page.getByRole('button', { name: 'Открытия', exact: true }).click();
+await page.locator('.catalog-card').first().waitFor({ state: 'visible', timeout: 10000 });
+await page.waitForTimeout(500);
+const totalLabelBefore = await page.locator('.library-found').innerText();
+await page.locator('.unfamiliar-toggle').click();
+await page.waitForTimeout(500);
+console.log('unfamiliar toggle:', totalLabelBefore, '→', await page.locator('.library-found').innerText(), '| pressed:', await page.locator('.unfamiliar-toggle').getAttribute('aria-pressed'));
+const visibleCatalogIds = await page.evaluate(() => {
+  const items = JSON.parse(localStorage.getItem('vecher.items.v1') ?? '[]');
+  return [...new Set(items.map((item) => item.catalogId).filter(Boolean))];
+});
+console.log('catalogIds on shelf:', visibleCatalogIds);
+
 if (stored.length !== 22) problems.push(`expected 22 items after imports, got ${stored.length}`);
 await browser.close();
 if (problems.length > 0) {

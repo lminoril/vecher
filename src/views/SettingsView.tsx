@@ -7,6 +7,7 @@ import {
   FileJson,
   Film,
   History,
+  Images,
   LibraryBig,
   Music2,
   RefreshCw,
@@ -32,6 +33,9 @@ interface SettingsViewProps {
   history: HistoryEntry[];
   onImport: (backup: BackupFile, mode: ImportMode) => void;
   onImportLibrary: (items: Item[]) => void;
+  missingCovers: number;
+  enrichProgress: { done: number; total: number; found: number } | null;
+  onEnrichCovers: () => void;
   onResetAll: () => void;
   onNotify: (message: string) => void;
 }
@@ -68,6 +72,9 @@ export function SettingsView({
   history,
   onImport,
   onImportLibrary,
+  missingCovers,
+  enrichProgress,
+  onEnrichCovers,
   onResetAll,
   onNotify,
 }: SettingsViewProps) {
@@ -573,11 +580,38 @@ export function SettingsView({
                 </button>
               </div>
               <p className="settings-note">
-                Импортируются сохранённые треки и альбомы из встроенной библиотеки Spotify;
-                обложки пока будут сгенерированы из цвета и названия.
+                Импортируются сохранённые треки и альбомы из встроенной библиотеки Spotify.
+                Обложки подтянутся автоматически из iTunes, если альбом найдётся.
               </p>
             </div>
           )}
+        </section>
+
+        <section className="panel settings-panel settings-panel--wide settings-covers">
+          <div className="settings-covers__copy">
+            <span className="data-panel__icon">
+              <Images size={18} strokeWidth={1.8} />
+            </span>
+            <div>
+              <h3>Обложки импортированных</h3>
+              <p>
+                {enrichProgress
+                  ? `Подбираем обложки: ${enrichProgress.done} из ${enrichProgress.total} · найдено ${enrichProgress.found}`
+                  : missingCovers > 0
+                    ? `Без картинки: ${missingCovers}. Можно запустить поиск ещё раз — например, если пропал интернет.`
+                    : 'У всех импортированных карточек уже есть обложки.'}
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            className="btn btn--ghost btn--sm"
+            onClick={onEnrichCovers}
+            disabled={missingCovers === 0 || enrichProgress !== null}
+          >
+            <Images size={15} />
+            {enrichProgress ? 'Подбираем…' : 'Подтянуть обложки'}
+          </button>
         </section>
 
         <section className="panel settings-panel settings-panel--wide">
