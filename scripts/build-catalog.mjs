@@ -17,6 +17,8 @@ await mkdir(cacheDir, { recursive: true });
 const REFRESH = process.argv.includes('--refresh');
 const USER_AGENT = 'VecherCatalogBuilder/1.0 (personal non-commercial PWA)';
 const TARGET = { movie: 170, game: 160, music: 170 };
+// Личные предпочтения владельца: эти игры не показываем в «Открытиях».
+const EXCLUDED_GAME_RE = /\b(dota|fortnite|counter[- ]?strike|cs:?go|cs2)\b/i;
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 const TONES = {
@@ -466,7 +468,9 @@ async function buildGames() {
   }));
   const chosen = withCovers.filter((entry) => entry.ok).map((entry) => entry.item).slice(0, TARGET.game);
   console.log(`игры: с портретной обложкой ${withCovers.filter((entry) => entry.ok).length}, выбрано ${chosen.length}`);
-  return chosen.map((item, index) => ({ ...item, tone: toneFor('game', index) }));
+  return chosen
+    .filter((item) => !EXCLUDED_GAME_RE.test(item.title))
+    .map((item, index) => ({ ...item, tone: toneFor('game', index) }));
 }
 
 // ---------------------------------------------------------------------------

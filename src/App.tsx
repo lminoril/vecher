@@ -240,6 +240,38 @@ export default function App() {
     showToast('Данные из выгрузки объединены с текущими');
   }
 
+  function importLibraryItems(incoming: Item[]) {
+    if (incoming.length === 0) return;
+    setItems((prev) => {
+      const byId = new Map(prev.map((item) => [item.id, item]));
+      for (const item of incoming) {
+        const existing = byId.get(item.id);
+        if (!existing) {
+          byId.set(item.id, item);
+          continue;
+        }
+        if (!item.id.startsWith('letterboxd-')) continue;
+        byId.set(item.id, {
+          ...existing,
+          status: item.status,
+          rating: item.rating > 0 ? item.rating : existing.rating,
+          creator: existing.creator || item.creator,
+          genre: existing.genre || item.genre,
+          year: existing.year ?? item.year,
+          note: existing.note || item.note,
+          moods: existing.moods.length > 0 ? existing.moods : item.moods,
+          tone: existing.tone ?? item.tone,
+          coverUrl: existing.coverUrl ?? item.coverUrl,
+          catalogId: existing.catalogId ?? item.catalogId,
+          durationMin: existing.coverUrl ? existing.durationMin : item.durationMin,
+          updatedAt: Date.now(),
+        });
+      }
+      return [...byId.values()].sort((a, b) => b.createdAt - a.createdAt);
+    });
+    showToast('Импорт завершён — полка обновлена');
+  }
+
   return (
     <div className="app">
       <Sidebar view={view} onNavigate={navigate} onInstall={handleInstall} installed={installed} />
@@ -318,6 +350,7 @@ export default function App() {
                 items={items}
                 history={history}
                 onImport={importBackup}
+                onImportLibrary={importLibraryItems}
                 onResetAll={resetAll}
                 onNotify={showToast}
               />

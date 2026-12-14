@@ -5,8 +5,10 @@ import {
   Copy,
   FileDown,
   FileJson,
+  Film,
   History,
   LibraryBig,
+  Music2,
   RefreshCw,
   RotateCcw,
   Trash2,
@@ -18,7 +20,10 @@ import {
   serializeBackup,
 } from '../lib/backup';
 import type { BackupFile, ImportMode } from '../lib/backup';
+import { loadCatalog } from '../lib/catalog';
 import { plural } from '../lib/format';
+import { parseLetterboxdExport, parseSpotifyExport } from '../lib/importers';
+import type { LetterboxdImportResult, SpotifyImportResult } from '../lib/importers';
 import type { HistoryEntry, Item } from '../types';
 import { PageHeader } from '../components/PageHeader';
 
@@ -26,6 +31,7 @@ interface SettingsViewProps {
   items: Item[];
   history: HistoryEntry[];
   onImport: (backup: BackupFile, mode: ImportMode) => void;
+  onImportLibrary: (items: Item[]) => void;
   onResetAll: () => void;
   onNotify: (message: string) => void;
 }
@@ -61,6 +67,7 @@ export function SettingsView({
   items,
   history,
   onImport,
+  onImportLibrary,
   onResetAll,
   onNotify,
 }: SettingsViewProps) {
@@ -69,7 +76,13 @@ export function SettingsView({
   const [pending, setPending] = useState<BackupFile | null>(null);
   const [resetConfirm, setResetConfirm] = useState(false);
   const [busyAction, setBusyAction] = useState<'check' | 'reset' | null>(null);
+  const [letterboxdPreview, setLetterboxdPreview] = useState<LetterboxdImportResult | null>(null);
+  const [letterboxdError, setLetterboxdError] = useState<string | null>(null);
+  const [spotifyPreview, setSpotifyPreview] = useState<SpotifyImportResult | null>(null);
+  const [spotifyError, setSpotifyError] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const letterboxdInputRef = useRef<HTMLInputElement>(null);
+  const spotifyInputRef = useRef<HTMLInputElement>(null);
 
   const sizeKb = useMemo(
     () => Math.max(1, Math.ceil(new TextEncoder().encode(serializeBackup(items, history)).length / 1024)),
@@ -182,6 +195,64 @@ export function SettingsView({
       // даже если что-то не удалилось, перезагрузка всё равно попробует обновиться
     }
     window.location.reload();
+  }
+
+  async function handleLetterboxdFile(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file) return;
+    setLetterboxdError(null);
+    setLetterboxdPreview(null);
+    if (file.size > 50 * 1024 * 1024) {
+      setLetterboxdError('Файл слишком большой. Нужен экспорт Letterboxd или CSV-файл.');
+      return;
+    }
+    try {
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      let catalog;
+      try {
+        catalog = await loadCatalog();
+      } catch {
+        catalog = undefined;
+      }
+      setLetterboxdPreview(parseLetterboxdExport(file.name, bytes, { catalog }));
+    } catch (importError) {
+      setLetterboxdError(
+        importError instanceof Error ? importError.message : 'Не удалось прочитать экспорт Letterboxd.',
+      );
+    }
+  }
+
+  function applyLetterboxdImport() {
+    if (!letterboxdPreview) return;
+    onImportLibrary(letterboxdPreview.items);
+    setLetterboxdPreview(null);
+  }
+
+  async function handleSpotifyFile(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file) return;
+    setSpotifyError(null);
+    setSpotifyPreview(null);
+    if (file.size > 100 * 1024 * 1024) {
+      setSpotifyError('Файл слишком большой. Нужен ZIP из Spotify или YourLibrary.json.');
+      return;
+    }
+    try {
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      setSpotifyPreview(parseSpotifyExport(file.name, bytes));
+    } catch (importError) {
+      setSpotifyError(
+        importError instanceof Error ? importError.message : 'Не удалось прочитать экспорт Spotify.',
+      );
+    }
+  }
+
+  function applySpotifyImport() {
+    if (!spotifyPreview) return;
+    onImportLibrary(spotifyPreview.items);
+    setSpotifyPreview(null);
   }
 
   const itemWord = plural(items.length, ['карточка', 'карточки', 'карточек']);
@@ -366,6 +437,145 @@ export function SettingsView({
                 <ClipboardCheck size={17} />
                 Проверить выгрузку
               </button>
+            </div>
+          )}
+        </section>
+
+        <section className="panel settings-panel">
+          <header className="panel__head">
+            <div>
+              <span className="eyebrow">Letterboxd</span>
+              <h2>Импорт фильмов</h2>
+            </div>
+            <span className="panel__badge">ZIP или CSV</span>
+          </header>
+          <p className="settings-lead">
+            В Letterboxd открой Settings → Import &amp; Export → Export Your Data и загрузи
+            полученный ZIP. Импортируем просмотренные фильмы, список «Посмотреть» и оценки.
+            Совпадения с нашим каталогом сразу получат постер и описание.
+          </p>
+          <div className="settings-actions settings-actions--tight">
+            <button
+              type="button"
+              className="btn btn--ghost"
+              onClick={() => letterboxdInputRef.current?.click()}
+            >
+              <Film size={16} />
+              Загрузить экспорт Letterboxd
+            </button>
+            <input
+              ref={letterboxdInputRef}
+              type="file"
+              accept=".zip,.csv,application/zip,text/csv"
+              className="visually-hidden"
+              onChange={handleLetterboxdFile}
+              tabIndex={-1}
+            />
+          </div>
+          {letterboxdError && (
+            <p className="form-error settings-error" role="alert">
+              <TriangleAlert size={14} />
+              {letterboxdError}
+            </p>
+          )}
+          {letterboxdPreview && (
+            <div className="import-confirm">
+              <p>
+                <strong>Найдено фильмов: {letterboxdPreview.items.length}.</strong> Просмотрено —{' '}
+                {letterboxdPreview.watched}, в планах — {letterboxdPreview.watchlist}, с оценками —{' '}
+                {letterboxdPreview.rated}.
+                {letterboxdPreview.skipped > 0 ? ` Пропущено строк: ${letterboxdPreview.skipped}.` : ''}
+              </p>
+              <div className="import-confirm__actions">
+                <button
+                  type="button"
+                  className="btn btn--primary btn--sm"
+                  onClick={applyLetterboxdImport}
+                >
+                  <LibraryBig size={15} />
+                  Добавить в полку
+                </button>
+                <button
+                  type="button"
+                  className="btn btn--ghost btn--sm"
+                  onClick={() => setLetterboxdPreview(null)}
+                >
+                  Отмена
+                </button>
+              </div>
+              <p className="settings-note">
+                Повторный импорт обновит статусы и оценки уже импортированных фильмов. Без
+                совпадения в каталоге обложка будет сгенерирована.
+              </p>
+            </div>
+          )}
+        </section>
+
+        <section className="panel settings-panel">
+          <header className="panel__head">
+            <div>
+              <span className="eyebrow">Spotify</span>
+              <h2>Импорт музыки</h2>
+            </div>
+            <span className="panel__badge">ZIP или JSON</span>
+          </header>
+          <p className="settings-lead">
+            Запроси выгрузку данных в настройках аккаунта Spotify (Download your data — нужна
+            именно account data, а не расширенная история прослушиваний). Загрузи ZIP или
+            лежащий внутри <code>YourLibrary.json</code>. Сохранённые треки сгруппируются по
+            альбомам и добавятся в музыкальный раздел полки.
+          </p>
+          <div className="settings-actions settings-actions--tight">
+            <button
+              type="button"
+              className="btn btn--ghost"
+              onClick={() => spotifyInputRef.current?.click()}
+            >
+              <Music2 size={16} />
+              Загрузить экспорт Spotify
+            </button>
+            <input
+              ref={spotifyInputRef}
+              type="file"
+              accept=".zip,.json,application/zip,application/json"
+              className="visually-hidden"
+              onChange={handleSpotifyFile}
+              tabIndex={-1}
+            />
+          </div>
+          {spotifyError && (
+            <p className="form-error settings-error" role="alert">
+              <TriangleAlert size={14} />
+              {spotifyError}
+            </p>
+          )}
+          {spotifyPreview && (
+            <div className="import-confirm">
+              <p>
+                <strong>Получится {spotifyPreview.items.length} карточек.</strong> Найдено
+                сохранённых треков: {spotifyPreview.tracks}, альбомов: {spotifyPreview.albums}.
+              </p>
+              <div className="import-confirm__actions">
+                <button
+                  type="button"
+                  className="btn btn--primary btn--sm"
+                  onClick={applySpotifyImport}
+                >
+                  <LibraryBig size={15} />
+                  Добавить в полку
+                </button>
+                <button
+                  type="button"
+                  className="btn btn--ghost btn--sm"
+                  onClick={() => setSpotifyPreview(null)}
+                >
+                  Отмена
+                </button>
+              </div>
+              <p className="settings-note">
+                Импортируются сохранённые треки и альбомы из встроенной библиотеки Spotify;
+                обложки пока будут сгенерированы из цвета и названия.
+              </p>
             </div>
           )}
         </section>

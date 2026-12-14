@@ -74,9 +74,9 @@ let backupSizeKb = 0;
   await page.getByRole('tab', { name: /^Игры/ }).click();
   await page.waitForTimeout(350);
   console.log('games tab first card:', await page.locator('.catalog-card__title').first().innerText());
-  await page.locator('.search input').fill('Dota');
+  await page.locator('.search input').fill('Path of Exile');
   await page.waitForTimeout(350);
-  console.log('search "Dota" cards:', await page.locator('.catalog-card').count(), '| first:', await page.locator('.catalog-card__title').first().innerText());
+  console.log('search "Path of Exile" cards:', await page.locator('.catalog-card').count(), '| first:', await page.locator('.catalog-card__title').first().innerText());
   await page.locator('.search__clear').click();
   await page.waitForTimeout(250);
   await page.getByRole('tab', { name: /^Всё/ }).click();
@@ -146,7 +146,11 @@ let backupSizeKb = 0;
   const { context, page } = await makePage();
   watch(page, 'B');
   await open(page, '#/settings');
-  await page.locator('input[type="file"]').setInputFiles(exportedPath);
+  await page
+    .locator('.settings-panel')
+    .filter({ has: page.getByRole('heading', { name: 'Загрузить данные' }) })
+    .locator('input[type="file"]')
+    .setInputFiles(exportedPath);
   await page.locator('.import-confirm').waitFor({ state: 'visible', timeout: 4000 });
   console.log('B preview via file:', (await page.locator('.import-confirm').innerText()).replace(/\s+/g, ' ').trim().slice(0, 210));
   await page.getByRole('button', { name: 'Заменить текущие', exact: true }).click();
