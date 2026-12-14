@@ -5,6 +5,7 @@ import {
   Check,
   Clock3,
   Info,
+  LibraryBig,
   MoonStar,
   RefreshCw,
   Shuffle,
@@ -200,6 +201,7 @@ export function EveningView({
   const [catalog, setCatalog] = useState<CatalogItem[] | null>(null);
   const [catalogError, setCatalogError] = useState(false);
   const [catalogAttempt, setCatalogAttempt] = useState(0);
+  const [sourceMode, setSourceMode] = useState<'auto' | 'shelf' | 'unfamiliar'>('auto');
   const timers = useRef<{ interval?: number; timeout?: number }>({});
 
   const filters: EveningFilters = { time, mood, type };
@@ -220,7 +222,9 @@ export function EveningView({
       { time, mood, type },
     );
   }, [catalogPool, items, time, mood, type]);
-  const usingCatalog = shelfCandidates.length === 0 && catalogCandidates.length > 0;
+  const usingCatalog =
+    sourceMode === 'unfamiliar' ||
+    (sourceMode === 'auto' && shelfCandidates.length === 0 && catalogCandidates.length > 0);
   const candidates = usingCatalog ? catalogCandidates : shelfCandidates;
   const catalogLoading = catalog === null && !catalogError;
   const lookupPool = useMemo(() => [...items, ...catalogPool], [items, catalogPool]);
@@ -295,6 +299,11 @@ export function EveningView({
     resetResult();
   }
 
+  function changeSource(next: 'shelf' | 'unfamiliar') {
+    setSourceMode(next);
+    resetResult();
+  }
+
   function resetFilters() {
     setTime(120);
     setMood(null);
@@ -305,6 +314,7 @@ export function EveningView({
   function spin() {
     if (spinning || candidates.length === 0) return;
     clearTimers();
+    if (sourceMode === 'auto' && usingCatalog) setSourceMode('unfamiliar');
 
     const finalItem = pickEvening(candidates, history);
     if (!finalItem) return;
@@ -491,6 +501,37 @@ export function EveningView({
             </div>
           </div>
 
+          <div className="picker-field">
+            <div className="picker-field__head">
+              <span className="picker-field__label">
+                <LibraryBig size={15} />
+                Откуда крутить?
+              </span>
+            </div>
+            <div className="source-switch" role="group" aria-label="Откуда выбирать варианты">
+              <button
+                type="button"
+                className={`source-btn ${usingCatalog ? '' : 'is-active'}`}
+                aria-pressed={!usingCatalog}
+                disabled={spinning}
+                onClick={() => changeSource('shelf')}
+              >
+                <LibraryBig size={15} strokeWidth={1.9} />
+                Моя полка
+              </button>
+              <button
+                type="button"
+                className={`source-btn ${usingCatalog ? 'is-active' : ''}`}
+                aria-pressed={usingCatalog}
+                disabled={spinning}
+                onClick={() => changeSource('unfamiliar')}
+              >
+                <Sparkles size={15} strokeWidth={1.9} />
+                Незнакомое
+              </button>
+            </div>
+          </div>
+
           <div className="picker-cta">
             <button
               type="button"
@@ -511,7 +552,7 @@ export function EveningView({
               )}
             </button>
             <p className="picker-cta__hint">
-              {usingCatalog ? (
+              {usingCatalog && candidates.length > 0 ? (
                 <>
                   В «Открытиях» подходит <strong>{candidates.length}</strong>{' '}
                   {plural(candidates.length, ['вариант', 'варианта', 'вариантов'])}
@@ -521,7 +562,9 @@ export function EveningView({
                   Подходит <strong>{candidates.length}</strong>{' '}
                   {plural(candidates.length, ['вариант', 'варианта', 'вариантов'])}
                 </>
-              ) : catalogLoading && items.length === 0 ? (
+              ) : usingCatalog ? (
+                'В «Открытиях» под такие условия пока ничего нет'
+              ) : catalogLoading && sourceMode !== 'shelf' ? (
                 'Заглядываем в «Открытия»…'
               ) : (
                 'Под такие условия пока ничего нет'
@@ -529,16 +572,20 @@ export function EveningView({
             </p>
           </div>
 
-          {candidates.length === 0 && !spinning && !(catalogLoading && items.length === 0) && (
+          {candidates.length === 0 && !spinning && !catalogLoading && (
             <div className="picker-empty" role="status">
               <Info size={17} />
               <div>
                 <p>
-                  {items.length === 0 && catalogError
-                    ? 'Полка пустая, и «Открытия» сейчас не загрузились. Проверь интернет или добавь что-то вручную.'
+                  {usingCatalog
+                    ? catalogError
+                      ? 'Не удалось загрузить «Открытия». Проверь интернет или попробуй ещё раз.'
+                      : 'В «Открытиях» под такие условия ничего не нашлось. Попробуй другое время или настроение.'
                     : items.length === 0
-                      ? 'В «Открытиях» под такие условия тоже ничего не нашлось. Попробуй другое время или настроение.'
-                      : 'Попробуй увеличить время, выбрать другое настроение или добавить что-то новое на полку.'}
+                      ? 'На полке пока пусто. Добавь желание вручную или переключись на «Незнакомое».'
+                      : `На полке под такие условия ничего не нашлось. Попробуй смягчить фильтры${
+                          catalogCandidates.length > 0 ? ' или переключиться на «Незнакомое»' : ''
+                        }.`}
                 </p>
                 <div className="picker-empty__actions">
                   {(items.length > 0 || catalog) && (
@@ -551,11 +598,24 @@ export function EveningView({
                       Сбросить настройки
                     </button>
                   )}
-                  {items.length === 0 && catalogError && (
+                  {!usingCatalog && catalogCandidates.length > 0 && (
                     <button
                       type="button"
                       className="link-btn"
-                      onClick={() => setCatalogAttempt((attempt) => attempt + 1)}
+                      onClick={() => changeSource('unfamiliar')}
+                      disabled={spinning}
+                    >
+                      Попробовать «Незнакомое»
+                    </button>
+                  )}
+                  {catalogError && (usingCatalog || items.length === 0) && (
+                    <button
+                      type="button"
+                      className="link-btn"
+                      onClick={() => {
+                        setCatalogError(false);
+                        setCatalogAttempt((attempt) => attempt + 1);
+                      }}
                     >
                       Повторить загрузку «Открытий»
                     </button>

@@ -14,6 +14,7 @@
     "qa:imports": "node scripts/qa-imports.mjs",
     "qa:intro": "node scripts/qa-intro.mjs",
     "qa:pwa": "node scripts/qa-pwa.mjs",
+    "qa:unfamiliar": "node scripts/qa-unfamiliar.mjs",
     "qa:update": "node scripts/qa-update.mjs",
     "qa:webkit": "node scripts/qa-webkit.mjs",
     "icons": "node scripts/generate-icons.mjs",

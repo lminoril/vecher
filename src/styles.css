@@ -1232,6 +1232,52 @@ svg {
   opacity: 0.62;
 }
 
+.source-switch {
+  display: inline-flex;
+  gap: 4px;
+  width: fit-content;
+  max-width: 100%;
+  padding: 4px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.035);
+}
+
+.source-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 8px 13px;
+  border-radius: 10px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.3;
+  white-space: nowrap;
+  transition: background 0.22s ease, color 0.22s ease, box-shadow 0.22s ease,
+    opacity 0.2s ease;
+}
+
+.source-btn:hover:not(:disabled):not(.is-active) {
+  color: var(--text-soft);
+  background: rgba(255, 255, 255, 0.05);
+}
+
+.source-btn.is-active {
+  color: #ffe3bd;
+  background: linear-gradient(135deg, rgba(255, 184, 107, 0.17), rgba(255, 122, 138, 0.1));
+  box-shadow: inset 0 0 0 1px rgba(255, 184, 107, 0.3);
+}
+
+.source-btn.is-active svg {
+  color: var(--accent);
+}
+
+.source-btn:disabled {
+  opacity: 0.62;
+}
+
 .picker-cta {
   display: flex;
   align-items: center;
