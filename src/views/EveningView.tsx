@@ -13,8 +13,9 @@ import {
 } from 'lucide-react';
 import { formatDuration, greetingForHour, plural } from '../lib/format';
 import { getCandidates, pickEvening } from '../lib/evening';
+import { catalogItemToItem, loadCatalog } from '../lib/catalog';
 import { MEDIA, MEDIA_ORDER, MOODS, MOOD_MAP, TIME_OPTIONS } from '../lib/meta';
-import type { EveningFilters, HistoryEntry, Item, MediaType, MoodId, View } from '../types';
+import type { CatalogItem, EveningFilters, HistoryEntry, Item, MediaType, MoodId, View } from '../types';
 import { CoverArt } from '../components/CoverArt';
 import { PageHeader } from '../components/PageHeader';
 
@@ -138,6 +139,7 @@ function EveningResult({ result, filters, accepted, onAccept, onRespin }: Evenin
             <span className="type-tag" data-type={result.type}>
               <Icon size={13} strokeWidth={2} />
               {meta.typeLabel}
+              {result.catalogId ? ' · из «Открытий»' : ''}
             </span>
             <h2 className="result__title">{result.title}</h2>
             {(result.creator || result.year) && (
@@ -195,15 +197,35 @@ export function EveningView({
   const [resultId, setResultId] = useState<string | null>(null);
   const [cycleId, setCycleId] = useState<string | null>(null);
   const [accepted, setAccepted] = useState(false);
+  const [catalog, setCatalog] = useState<CatalogItem[] | null>(null);
+  const [catalogError, setCatalogError] = useState(false);
+  const [catalogAttempt, setCatalogAttempt] = useState(0);
   const timers = useRef<{ interval?: number; timeout?: number }>({});
 
   const filters: EveningFilters = { time, mood, type };
-  const candidates = useMemo(
+  const shelfCandidates = useMemo(
     () => getCandidates(items, { time, mood, type }),
     [items, time, mood, type],
   );
-  const result = resultId ? (items.find((item) => item.id === resultId) ?? null) : null;
-  const cycleItem = cycleId ? (items.find((item) => item.id === cycleId) ?? null) : null;
+  const catalogPool = useMemo(
+    () => (catalog ?? []).map((entry) => catalogItemToItem(entry, `catalog-${entry.id}`, 0)),
+    [catalog],
+  );
+  const catalogCandidates = useMemo(() => {
+    const shelfCatalogIds = new Set(
+      items.map((item) => item.catalogId).filter((id): id is string => Boolean(id)),
+    );
+    return getCandidates(
+      catalogPool.filter((item) => !item.catalogId || !shelfCatalogIds.has(item.catalogId)),
+      { time, mood, type },
+    );
+  }, [catalogPool, items, time, mood, type]);
+  const usingCatalog = shelfCandidates.length === 0 && catalogCandidates.length > 0;
+  const candidates = usingCatalog ? catalogCandidates : shelfCandidates;
+  const catalogLoading = catalog === null && !catalogError;
+  const lookupPool = useMemo(() => [...items, ...catalogPool], [items, catalogPool]);
+  const result = resultId ? (lookupPool.find((item) => item.id === resultId) ?? null) : null;
+  const cycleItem = cycleId ? (lookupPool.find((item) => item.id === cycleId) ?? null) : null;
   const fanBase = useMemo(() => pickFanItems(candidates), [candidates]);
   const fanDisplay = phase === 'spinning' ? (cycleItem ? [cycleItem] : []) : fanBase;
 
@@ -218,6 +240,26 @@ export function EveningView({
   }, []);
 
   useEffect(() => clearTimers, [clearTimers]);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    let active = true;
+    loadCatalog(controller.signal)
+      .then((loaded) => {
+        if (!active) return;
+        setCatalog(loaded);
+        setCatalogError(false);
+      })
+      .catch((error: unknown) => {
+        if (!active) return;
+        if (error instanceof DOMException && error.name === 'AbortError') return;
+        setCatalogError(true);
+      });
+    return () => {
+      active = false;
+      controller.abort();
+    };
+  }, [catalogAttempt]);
 
   useEffect(() => {
     if (phase === 'revealed' && resultId && !result) {
@@ -469,28 +511,37 @@ export function EveningView({
               )}
             </button>
             <p className="picker-cta__hint">
-              {candidates.length > 0 ? (
+              {usingCatalog ? (
+                <>
+                  В «Открытиях» подходит <strong>{candidates.length}</strong>{' '}
+                  {plural(candidates.length, ['вариант', 'варианта', 'вариантов'])}
+                </>
+              ) : candidates.length > 0 ? (
                 <>
                   Подходит <strong>{candidates.length}</strong>{' '}
                   {plural(candidates.length, ['вариант', 'варианта', 'вариантов'])}
                 </>
+              ) : catalogLoading && items.length === 0 ? (
+                'Заглядываем в «Открытия»…'
               ) : (
                 'Под такие условия пока ничего нет'
               )}
             </p>
           </div>
 
-          {candidates.length === 0 && !spinning && (
+          {candidates.length === 0 && !spinning && !(catalogLoading && items.length === 0) && (
             <div className="picker-empty" role="status">
               <Info size={17} />
               <div>
                 <p>
-                  {items.length === 0
-                    ? 'Полка пока пустая. Добавь то, что давно хочется посмотреть, пройти или послушать.'
-                    : 'Попробуй увеличить время, выбрать другое настроение или добавить что-то новое на полку.'}
+                  {items.length === 0 && catalogError
+                    ? 'Полка пустая, и «Открытия» сейчас не загрузились. Проверь интернет или добавь что-то вручную.'
+                    : items.length === 0
+                      ? 'В «Открытиях» под такие условия тоже ничего не нашлось. Попробуй другое время или настроение.'
+                      : 'Попробуй увеличить время, выбрать другое настроение или добавить что-то новое на полку.'}
                 </p>
                 <div className="picker-empty__actions">
-                  {items.length > 0 && (
+                  {(items.length > 0 || catalog) && (
                     <button
                       type="button"
                       className="link-btn"
@@ -498,6 +549,15 @@ export function EveningView({
                       disabled={spinning}
                     >
                       Сбросить настройки
+                    </button>
+                  )}
+                  {items.length === 0 && catalogError && (
+                    <button
+                      type="button"
+                      className="link-btn"
+                      onClick={() => setCatalogAttempt((attempt) => attempt + 1)}
+                    >
+                      Повторить загрузку «Открытий»
                     </button>
                   )}
                   <button type="button" className="link-btn" onClick={onOpenAdd}>
@@ -553,10 +613,13 @@ export function EveningView({
                 ) : candidates.length > 0 ? (
                   <>
                     <Sparkles size={14} />
+                    {usingCatalog ? 'В «Открытиях» ' : ''}
                     {candidates.length}{' '}
                     {plural(candidates.length, ['вариант', 'варианта', 'вариантов'])}{' '}
                     {plural(candidates.length, ['ждёт', 'ждут', 'ждут'])} своего часа
                   </>
+                ) : catalogLoading && items.length === 0 ? (
+                  'Заглядываем в «Открытия»…'
                 ) : (
                   'Смягчи фильтры — и здесь появятся варианты'
                 )}

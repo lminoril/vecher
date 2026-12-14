@@ -54,14 +54,19 @@ async function ready(page) {
   console.log('music-only hint:', (await page.locator('.picker-cta__hint').innerText()).replace(/\s+/g, ' ').trim());
   await page.locator('.type-chip').filter({ hasText: 'Всё равно' }).click();
 
-  // Ничего не подошло: показываем пустое состояние и умеем сбрасывать фильтры.
+  // На полке под фильтры ничего нет — рулетка автоматически берёт «Открытия».
   await page.locator('.seg-btn').filter({ hasText: /^Час$/ }).click();
   await page.locator('.mood-chip').filter({ hasText: 'Смешное' }).click();
-  console.log('zero candidates hint:', (await page.locator('.picker-cta__hint').innerText()).trim());
-  console.log('spin disabled with zero candidates:', await page.locator('.btn--spin').isDisabled());
-  console.log('empty notice visible:', await page.locator('.picker-empty').isVisible());
+  await page.waitForFunction(
+    () => document.querySelector('.picker-cta__hint')?.textContent?.includes('Открытиях'),
+    undefined,
+    { timeout: 7000 },
+  );
+  console.log('catalog fallback hint:', (await page.locator('.picker-cta__hint').innerText()).replace(/\s+/g, ' ').trim());
+  console.log('spin enabled via catalog fallback:', await page.locator('.btn--spin').isEnabled());
   await page.screenshot({ path: path.join(screensDir, 'evening-empty.png'), fullPage: true });
-  await page.locator('.picker-empty .link-btn').filter({ hasText: 'Сбросить настройки' }).click();
+  await page.locator('.seg-btn').filter({ hasText: /^Пару часов$/ }).click();
+  await page.locator('.mood-chip').filter({ hasText: 'Смешное' }).click();
   await page.waitForTimeout(250);
   console.log('candidates after reset:', (await page.locator('.picker-cta__hint').innerText()).replace(/\s+/g, ' ').trim());
 

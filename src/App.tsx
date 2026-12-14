@@ -157,6 +157,17 @@ export default function App() {
 
   const acceptEvening = useCallback(
     (item: Item) => {
+      const isNewCatalogRecommendation =
+        Boolean(item.catalogId) &&
+        !items.some((existing) => existing.catalogId === item.catalogId);
+      if (isNewCatalogRecommendation) {
+        const now = Date.now();
+        setItems((prev) =>
+          prev.some((existing) => existing.catalogId === item.catalogId)
+            ? prev
+            : [{ ...item, createdAt: now, updatedAt: now }, ...prev],
+        );
+      }
       const entry: HistoryEntry = {
         id: makeId(),
         itemId: item.id,
@@ -168,9 +179,13 @@ export default function App() {
         at: Date.now(),
       };
       setHistory((prev) => [entry, ...prev]);
-      showToast(`${item.title} — в истории вечеров`);
+      showToast(
+        isNewCatalogRecommendation
+          ? `${item.title} — на полке и в истории вечеров`
+          : `${item.title} — в истории вечеров`,
+      );
     },
-    [setHistory, showToast],
+    [items, setItems, setHistory, showToast],
   );
 
   const removeHistory = useCallback(
