@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Check, Download, MoonStar, X } from 'lucide-react';
 import { InstallGuide } from './components/InstallGuide';
 import { ItemModal } from './components/ItemModal';
+import { LaunchSplash } from './components/LaunchSplash';
 import { NAV_ITEMS, Sidebar } from './components/Sidebar';
 import { createSeedHistory, createSeedItems } from './data/seed';
 import { mergeHistory, mergeItems } from './lib/backup';
@@ -29,6 +30,17 @@ interface ToastState {
   onAction?: () => void;
 }
 
+type IntroPhase = 'show' | 'leaving' | 'done';
+
+function initialIntroPhase(): IntroPhase {
+  if (typeof window === 'undefined') return 'done';
+  // Анимацию пропускаем для reduced-motion и автоматических браузерных тестов.
+  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches || navigator.webdriver) {
+    return 'done';
+  }
+  return 'show';
+}
+
 function viewFromHash(): View {
   const hash = window.location.hash.replace(/^#\/?/, '');
   return (VIEWS as readonly string[]).includes(hash) ? (hash as View) : 'evening';
@@ -49,6 +61,7 @@ export default function App() {
   const [modal, setModal] = useState<ModalState>(null);
   const [toast, setToast] = useState<ToastState | null>(null);
   const [installOpen, setInstallOpen] = useState(false);
+  const [introPhase, setIntroPhase] = useState<IntroPhase>(initialIntroPhase);
   const toastCounter = useRef(0);
   const { installed, canPrompt, device, promptInstall } = useInstallPrompt();
 
@@ -71,6 +84,18 @@ export default function App() {
     }, 4400);
     return () => window.clearTimeout(id);
   }, [toast]);
+
+  useEffect(() => {
+    if (introPhase !== 'show') return;
+    const timer = window.setTimeout(() => setIntroPhase('leaving'), 1150);
+    return () => window.clearTimeout(timer);
+  }, [introPhase]);
+
+  useEffect(() => {
+    if (introPhase !== 'leaving') return;
+    const timer = window.setTimeout(() => setIntroPhase('done'), 650);
+    return () => window.clearTimeout(timer);
+  }, [introPhase]);
 
   const navigate = useCallback((next: View) => {
     if (window.location.hash !== `#/${next}`) {
@@ -429,6 +454,8 @@ export default function App() {
           </button>
         </div>
       )}
+
+      {introPhase !== 'done' && <LaunchSplash leaving={introPhase === 'leaving'} />}
     </div>
   );
 }
