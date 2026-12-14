@@ -1,4 +1,12 @@
-import { ChartNoAxesColumn, Download, LibraryBig, MoonStar, Sparkles } from 'lucide-react';
+import {
+  ChartNoAxesColumn,
+  Compass,
+  Download,
+  LibraryBig,
+  MoonStar,
+  Settings2,
+  Sparkles,
+} from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import type { View } from '../types';
 
@@ -10,8 +18,10 @@ interface NavItem {
 
 export const NAV_ITEMS: NavItem[] = [
   { id: 'evening', label: 'Вечер', icon: Sparkles },
+  { id: 'discover', label: 'Открытия', icon: Compass },
   { id: 'library', label: 'Полка', icon: LibraryBig },
   { id: 'stats', label: 'Итоги', icon: ChartNoAxesColumn },
+  { id: 'settings', label: 'Настройки', icon: Settings2 },
 ];
 
 interface SidebarProps {

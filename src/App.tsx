@@ -4,12 +4,17 @@ import { InstallGuide } from './components/InstallGuide';
 import { ItemModal } from './components/ItemModal';
 import { NAV_ITEMS, Sidebar } from './components/Sidebar';
 import { createSeedHistory, createSeedItems } from './data/seed';
+import { mergeHistory, mergeItems } from './lib/backup';
+import type { BackupFile, ImportMode } from './lib/backup';
+import { catalogItemToItem } from './lib/catalog';
 import { makeId, useStoredState } from './lib/storage';
 import { useInstallPrompt } from './lib/useInstallPrompt';
 import { VIEWS } from './types';
-import type { HistoryEntry, Item, ItemDraft, MediaType, View } from './types';
+import type { CatalogItem, HistoryEntry, Item, ItemDraft, MediaType, View } from './types';
+import { DiscoverView } from './views/DiscoverView';
 import { EveningView } from './views/EveningView';
 import { LibraryView } from './views/LibraryView';
+import { SettingsView } from './views/SettingsView';
 import { StatsView } from './views/StatsView';
 
 type ModalState =
@@ -159,6 +164,7 @@ export default function App() {
         type: item.type,
         tone: item.tone,
         symbol: item.symbol,
+        coverUrl: item.coverUrl,
         at: Date.now(),
       };
       setHistory((prev) => [entry, ...prev]);
@@ -194,6 +200,30 @@ export default function App() {
     setHistory([]);
     showToast('Полка и история очищены — можно собирать своё');
   }, [setItems, setHistory, showToast]);
+
+  function addFromCatalog(entry: CatalogItem) {
+    if (items.some((item) => item.catalogId === entry.id)) {
+      showToast('Эта вещь уже есть на твоей полке');
+      return;
+    }
+    const item = catalogItemToItem(entry, makeId(), Date.now());
+    setItems((prev) =>
+      prev.some((existing) => existing.catalogId === entry.id) ? prev : [item, ...prev],
+    );
+    showToast(`${entry.title} — теперь на полке`);
+  }
+
+  function importBackup(backup: BackupFile, mode: ImportMode) {
+    if (mode === 'replace') {
+      setItems(backup.items);
+      setHistory(backup.history);
+      showToast('Полка и история восстановлены из выгрузки');
+      return;
+    }
+    setItems((prev) => mergeItems(prev, backup.items));
+    setHistory((prev) => mergeHistory(prev, backup.history));
+    showToast('Данные из выгрузки объединены с текущими');
+  }
 
   return (
     <div className="app">
@@ -244,6 +274,13 @@ export default function App() {
                 onNavigate={navigate}
               />
             )}
+            {view === 'discover' && (
+              <DiscoverView
+                items={items}
+                onAdd={openAdd}
+                onAddFromCatalog={addFromCatalog}
+              />
+            )}
             {view === 'library' && (
               <LibraryView
                 items={items}
@@ -259,7 +296,15 @@ export default function App() {
                 onAdd={openAdd}
                 onNavigate={navigate}
                 onRemoveHistory={removeHistory}
+              />
+            )}
+            {view === 'settings' && (
+              <SettingsView
+                items={items}
+                history={history}
+                onImport={importBackup}
                 onResetAll={resetAll}
+                onNotify={showToast}
               />
             )}
           </div>

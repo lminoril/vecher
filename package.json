@@ -9,9 +9,11 @@
     "preview": "vite preview",
     "test": "vitest run",
     "qa": "node scripts/qa.mjs",
+    "qa:discover": "node scripts/qa-discover.mjs",
     "qa:pwa": "node scripts/qa-pwa.mjs",
     "qa:webkit": "node scripts/qa-webkit.mjs",
-    "icons": "node scripts/generate-icons.mjs"
+    "icons": "node scripts/generate-icons.mjs",
+    "catalog": "node scripts/build-catalog.mjs"
   },
   "engines": {
     "node": ">=20.19.0"

@@ -61,6 +61,8 @@ function draftFromItem(item: Item): ItemDraft {
     favorite: item.favorite,
     tone: item.tone,
     symbol: item.symbol,
+    coverUrl: item.coverUrl,
+    catalogId: item.catalogId,
   };
 }
 
@@ -159,6 +161,7 @@ export function ItemModal({ item, initialType = 'movie', onSave, onClose, onDele
     type: draft.type,
     tone: draft.tone,
     symbol: draft.symbol,
+    coverUrl: draft.coverUrl,
   };
 
   return (

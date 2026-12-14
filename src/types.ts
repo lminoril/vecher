@@ -20,7 +20,7 @@ export const TONE_IDS = [
 ] as const;
 export type ToneId = (typeof TONE_IDS)[number];
 
-export const VIEWS = ['evening', 'library', 'stats'] as const;
+export const VIEWS = ['evening', 'discover', 'library', 'stats', 'settings'] as const;
 export type View = (typeof VIEWS)[number];
 
 export interface Item {
@@ -41,6 +41,10 @@ export interface Item {
   favorite: boolean;
   tone: ToneId;
   symbol: string;
+  /** Внешний постер из каталога рекомендаций или своя картинка (в будущем). */
+  coverUrl?: string;
+  /** id карточки каталога, из которой добавлена вещь — чтобы не добавлять дважды. */
+  catalogId?: string;
   createdAt: number;
   updatedAt: number;
 }
@@ -54,6 +58,7 @@ export interface HistoryEntry {
   type: MediaType;
   tone: ToneId;
   symbol: string;
+  coverUrl?: string;
   at: number;
 }
 
@@ -62,4 +67,28 @@ export interface EveningFilters {
   time: number;
   mood: MoodId | null;
   type: MediaType | 'any';
+}
+
+/** Позиция встроенного каталога «Открытия». */
+export interface CatalogItem {
+  id: string;
+  title: string;
+  creator: string;
+  type: MediaType;
+  genre: string;
+  year: number | null;
+  durationMin: number;
+  moods: MoodId[];
+  description: string;
+  coverUrl: string;
+  tone: ToneId;
+  symbol: string;
+  source: 'cinemeta' | 'steam' | 'itunes';
+}
+
+export interface CatalogFile {
+  version: number;
+  generatedAt: string;
+  sources: string[];
+  items: CatalogItem[];
 }

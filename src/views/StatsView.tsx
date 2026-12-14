@@ -1,12 +1,12 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   CircleCheck,
   History,
   Info,
   LibraryBig,
+  Settings2,
   Shuffle,
   Star,
-  Trash2,
   X,
 } from 'lucide-react';
 import { formatHistoryTime, plural } from '../lib/format';
@@ -20,7 +20,6 @@ interface StatsViewProps {
   onAdd: () => void;
   onNavigate: (view: View) => void;
   onRemoveHistory: (entryId: string) => void;
-  onResetAll: () => void;
 }
 
 export function StatsView({
@@ -29,10 +28,7 @@ export function StatsView({
   onAdd,
   onNavigate,
   onRemoveHistory,
-  onResetAll,
 }: StatsViewProps) {
-  const [resetConfirm, setResetConfirm] = useState(false);
-
   const stats = useMemo(() => {
     const total = items.length;
     const done = items.filter((item) => item.status === 'done');
@@ -255,11 +251,7 @@ export function StatsView({
                   const Icon = meta.icon;
                   return (
                     <li className="history-item" key={entry.id} data-type={entry.type}>
-                      <span className="history-item__thumb" data-tone={entry.tone}>
-                        <span className="history-item__symbol">
-                          {entry.symbol || meta.defaultSymbol}
-                        </span>
-                      </span>
+                      <HistoryThumb entry={entry} />
                       <div className="history-item__body">
                         <span className="history-item__type">
                           <Icon size={12} strokeWidth={2} />
@@ -323,38 +315,42 @@ export function StatsView({
             <p>Полка и история — в памяти этого браузера. Сервер их не видит.</p>
           </div>
         </div>
-        {resetConfirm ? (
-          <div className="data-panel__confirm" role="group" aria-label="Подтверждение очистки">
-            <span>Удалить все карточки и историю?</span>
-            <button
-              type="button"
-              className="btn btn--danger btn--sm"
-              onClick={() => {
-                onResetAll();
-                setResetConfirm(false);
-              }}
-            >
-              Да, очистить
-            </button>
-            <button
-              type="button"
-              className="btn btn--ghost btn--sm"
-              onClick={() => setResetConfirm(false)}
-            >
-              Оставить
-            </button>
-          </div>
-        ) : items.length > 0 || history.length > 0 ? (
-          <button
-            type="button"
-            className="btn btn--ghost btn--sm data-panel__reset"
-            onClick={() => setResetConfirm(true)}
-          >
-            <Trash2 size={15} />
-            Очистить всё
-          </button>
-        ) : null}
+        <button
+          type="button"
+          className="btn btn--ghost btn--sm data-panel__reset"
+          onClick={() => onNavigate('settings')}
+        >
+          <Settings2 size={15} />
+          Настройки и перенос
+        </button>
       </section>
     </>
+  );
+}
+
+function HistoryThumb({ entry }: { entry: HistoryEntry }) {
+  const [imageFailed, setImageFailed] = useState(false);
+  useEffect(() => {
+    setImageFailed(false);
+  }, [entry.coverUrl]);
+
+  return (
+    <span className="history-item__thumb" data-tone={entry.tone}>
+      {entry.coverUrl && !imageFailed ? (
+        <img
+          className="history-item__image"
+          src={entry.coverUrl}
+          alt=""
+          loading="lazy"
+          decoding="async"
+          referrerPolicy="no-referrer"
+          onError={() => setImageFailed(true)}
+        />
+      ) : (
+        <span className="history-item__symbol">
+          {entry.symbol || MEDIA[entry.type].defaultSymbol}
+        </span>
+      )}
+    </span>
   );
 }

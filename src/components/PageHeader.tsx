@@ -4,7 +4,7 @@ import { formatToday } from '../lib/format';
 interface PageHeaderProps {
   title: string;
   subtitle: string;
-  onAdd: () => void;
+  onAdd?: () => void;
 }
 
 export function PageHeader({ title, subtitle, onAdd }: PageHeaderProps) {
@@ -18,10 +18,12 @@ export function PageHeader({ title, subtitle, onAdd }: PageHeaderProps) {
         <h1>{title}</h1>
         <p className="page-head__sub">{subtitle}</p>
       </div>
-      <button type="button" className="btn btn--primary page-head__add" onClick={onAdd}>
-        <Plus size={18} strokeWidth={2.2} />
-        <span>Добавить на полку</span>
-      </button>
+      {onAdd && (
+        <button type="button" className="btn btn--primary page-head__add" onClick={onAdd}>
+          <Plus size={18} strokeWidth={2.2} />
+          <span>Добавить на полку</span>
+        </button>
+      )}
     </header>
   );
 }

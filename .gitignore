@@ -2,6 +2,7 @@ node_modules/
 dist/
 dist-pages/
 .vite/
+scripts/.catalog-cache/
 *.local
 .DS_Store
 Thumbs.db

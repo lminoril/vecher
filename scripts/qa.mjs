@@ -168,15 +168,20 @@ async function ready(page) {
   console.log('after undo library cards:', await page.locator('.item-card').count());
   console.log('toast after undo:', await page.locator('.toast__text').innerText());
 
-  // Очистка полки и истории с подтверждением.
+  // Очистка полки и истории с подтверждением — теперь в настройках.
   await page.getByRole('button', { name: 'Итоги', exact: true }).click();
   await page.waitForTimeout(450);
   await page.locator('.data-panel__reset').click();
+  await page.waitForTimeout(350);
+  console.log('data panel leads to:', await page.locator('.page-head h1').innerText());
+  await page.getByRole('button', { name: 'Очистить полку и историю', exact: true }).click();
   console.log(
     'reset confirm:',
-    (await page.locator('.data-panel__confirm').innerText()).replace(/\s+/g, ' ').trim(),
+    (await page.locator('.settings-reset-confirm').innerText()).replace(/\s+/g, ' ').trim(),
   );
-  await page.locator('.data-panel__confirm .btn--danger').click();
+  await page.locator('.settings-reset-confirm .btn--danger').click();
+  await page.waitForTimeout(350);
+  await page.getByRole('button', { name: 'Итоги', exact: true }).click();
   await page.waitForTimeout(350);
   console.log('after reset stat values:', await page.locator('.stat-card__value').allInnerTexts());
   console.log('after reset history empty:', await page.locator('.history-empty').isVisible());

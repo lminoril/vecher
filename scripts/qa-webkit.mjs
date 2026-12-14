@@ -47,6 +47,14 @@ async function ready(page) {
   await page.waitForTimeout(400);
   console.log('webkit desktop library cards:', await page.locator('.item-card').count());
   await page.screenshot({ path: path.join(screensDir, 'library-webkit.png'), fullPage: false });
+  await page.getByRole('button', { name: 'Открытия', exact: true }).click();
+  await page.locator('.catalog-card').first().waitFor({ state: 'visible', timeout: 10000 });
+  await page.waitForTimeout(900);
+  console.log('webkit desktop discover cards:', await page.locator('.catalog-card').count());
+  await page.screenshot({ path: path.join(screensDir, 'discover-webkit.png'), fullPage: false });
+  await page.getByRole('button', { name: 'Настройки', exact: true }).click();
+  await page.waitForTimeout(500);
+  console.log('webkit desktop settings:', await page.locator('.page-head h1').innerText());
   await context.close();
 }
 
