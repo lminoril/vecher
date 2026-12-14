@@ -5,6 +5,9 @@ import { VitePWA } from 'vite-plugin-pwa';
 export default defineConfig({
   // Для GitHub Pages проект живёт в подпапке: VITE_BASE=/vecher/ npm run build
   base: process.env.VITE_BASE ?? '/',
+  define: {
+    __BUILD_TIME__: JSON.stringify(new Date().toISOString()),
+  },
   plugins: [
     react(),
     VitePWA({

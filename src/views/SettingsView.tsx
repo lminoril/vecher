@@ -7,6 +7,7 @@ import {
   FileJson,
   History,
   LibraryBig,
+  RefreshCw,
   RotateCcw,
   Trash2,
   TriangleAlert,
@@ -67,6 +68,7 @@ export function SettingsView({
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState<BackupFile | null>(null);
   const [resetConfirm, setResetConfirm] = useState(false);
+  const [busyAction, setBusyAction] = useState<'check' | 'reset' | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const sizeKb = useMemo(
@@ -141,8 +143,55 @@ export function SettingsView({
     setError(null);
   }
 
+  async function checkForUpdates() {
+    if (!('serviceWorker' in navigator)) {
+      onNotify('Этот браузер не поддерживает автообновление приложения');
+      return;
+    }
+    setBusyAction('check');
+    try {
+      const registrations = await navigator.serviceWorker.getRegistrations();
+      if (registrations.length === 0) {
+        setBusyAction(null);
+        onNotify('Сервис обновления ещё не запущен — перезагрузи страницу');
+        return;
+      }
+      await Promise.all(registrations.map((registration) => registration.update()));
+      window.setTimeout(() => {
+        setBusyAction(null);
+        onNotify('Проверка завершена. Если есть новая версия, приложение перезагрузится само');
+      }, 1400);
+    } catch {
+      setBusyAction(null);
+      onNotify('Не удалось проверить обновления. Проверь соединение с интернетом');
+    }
+  }
+
+  async function clearCacheAndReload() {
+    setBusyAction('reset');
+    try {
+      if ('serviceWorker' in navigator) {
+        const registrations = await navigator.serviceWorker.getRegistrations();
+        await Promise.all(registrations.map((registration) => registration.unregister()));
+      }
+      if ('caches' in window) {
+        const keys = await caches.keys();
+        await Promise.all(keys.map((key) => caches.delete(key)));
+      }
+    } catch {
+      // даже если что-то не удалилось, перезагрузка всё равно попробует обновиться
+    }
+    window.location.reload();
+  }
+
   const itemWord = plural(items.length, ['карточка', 'карточки', 'карточек']);
   const historyWord = plural(history.length, ['вечер', 'вечера', 'вечеров']);
+  const buildLabel = new Intl.DateTimeFormat('ru-RU', {
+    day: 'numeric',
+    month: 'long',
+    hour: '2-digit',
+    minute: '2-digit',
+  }).format(new Date(__BUILD_TIME__));
 
   return (
     <>
@@ -319,6 +368,45 @@ export function SettingsView({
               </button>
             </div>
           )}
+        </section>
+
+        <section className="panel settings-panel settings-panel--wide">
+          <header className="panel__head">
+            <div>
+              <span className="eyebrow">Приложение</span>
+              <h2>Обновления и кэш</h2>
+            </div>
+            <span className="panel__badge">Сборка {buildLabel}</span>
+          </header>
+          <p className="settings-lead settings-lead--last">
+            Если после выхода новой версии интерфейс остался прежним — проверь обновление. А если
+            что-то застряло, сбрось кэш приложения: полка и история при этом сохранятся.
+          </p>
+          <div className="settings-actions">
+            <button
+              type="button"
+              className="btn btn--ghost"
+              onClick={checkForUpdates}
+              disabled={busyAction !== null}
+            >
+              <RefreshCw size={16} className={busyAction === 'check' ? 'is-spinning' : undefined} />
+              {busyAction === 'check' ? 'Проверяем…' : 'Проверить обновления'}
+            </button>
+            <button
+              type="button"
+              className="btn btn--ghost"
+              onClick={clearCacheAndReload}
+              disabled={busyAction !== null}
+            >
+              <RotateCcw size={16} />
+              Сбросить кэш и перезагрузить
+            </button>
+          </div>
+          <p className="settings-note">
+            Сброс кэша удаляет только временные файлы приложения и переподключает service worker.
+            Карточки, история и настройки в localStorage остаются на месте. Обновления также
+            проверяются автоматически при возвращении на вкладку.
+          </p>
         </section>
 
         <section className="panel settings-panel settings-panel--wide">

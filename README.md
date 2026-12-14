@@ -43,6 +43,11 @@
   Workbox и офлайн-режим. Кнопка «Установить» сама откроет системное окно установки в
   Chromium-браузерах или покажет пошаговую инструкцию для Safari на iPhone/iPad, Chrome на
   Android, Windows и macOS.
+- **Автообновление с запасным вариантом.** Service worker сам проверяет обновления при
+  возвращении на вкладку, при появлении сети и раз в 15 минут; новая версия перезагружает
+  страницу. В «Настройках» есть кнопки «Проверить обновления» и «Сбросить кэш и
+  перезагрузить» — вторая очищает только кэш и переподключает service worker, не трогая
+  полку и историю в localStorage.
 
 ## Запуск
 
@@ -66,6 +71,7 @@ npm test           # 21 юнит-тест: подбор, форматирова�
 npm run qa         # браузерный QA-прогон (нужен запущенный dev-сервер и Chrome)
 npm run qa:discover # «Открытия» и перенос данных между браузерами (Chrome)
 npm run qa:pwa     # PWA-проверка production-сборки (нужен npm run preview и Chrome)
+npm run qa:update  # проверка кнопок обновления и сброса кэша (нужен npm run preview)
 npm run icons      # перегенерировать PNG-иконки PWA из SVG (нужен Chrome)
 npm run catalog    # пересобрать public/catalog.json из Cinemeta, Steam и Apple Music
 ```
@@ -165,6 +171,7 @@ scripts/
   qa.mjs            визуальный и функциональный прогон в Chrome
   qa-discover.mjs   «Открытия» + экспорт/импорт между браузерами
   qa-pwa.mjs        проверка манифеста, service worker и офлайн-режима
+  qa-update.mjs     проверка обновления и сброса кэша без потери данных
   qa-webkit.mjs     проверка в WebKit и эмуляции iPhone
   generate-icons.mjs
   build-catalog.mjs сборка каталога из открытых источников
