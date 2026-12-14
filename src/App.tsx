@@ -1,0 +1,341 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { Check, Download, MoonStar, X } from 'lucide-react';
+import { InstallGuide } from './components/InstallGuide';
+import { ItemModal } from './components/ItemModal';
+import { NAV_ITEMS, Sidebar } from './components/Sidebar';
+import { createSeedHistory, createSeedItems } from './data/seed';
+import { makeId, useStoredState } from './lib/storage';
+import { useInstallPrompt } from './lib/useInstallPrompt';
+import { VIEWS } from './types';
+import type { HistoryEntry, Item, ItemDraft, MediaType, View } from './types';
+import { EveningView } from './views/EveningView';
+import { LibraryView } from './views/LibraryView';
+import { StatsView } from './views/StatsView';
+
+type ModalState =
+  | { mode: 'add'; initialType: MediaType }
+  | { mode: 'edit'; itemId: string }
+  | null;
+
+interface ToastState {
+  id: number;
+  message: string;
+  actionLabel?: string;
+  onAction?: () => void;
+}
+
+function viewFromHash(): View {
+  const hash = window.location.hash.replace(/^#\/?/, '');
+  return (VIEWS as readonly string[]).includes(hash) ? (hash as View) : 'evening';
+}
+
+export default function App() {
+  const [items, setItems] = useStoredState<Item[]>(
+    'vecher.items.v1',
+    () => createSeedItems(),
+    Array.isArray,
+  );
+  const [history, setHistory] = useStoredState<HistoryEntry[]>(
+    'vecher.history.v1',
+    () => createSeedHistory(),
+    Array.isArray,
+  );
+  const [view, setView] = useState<View>(viewFromHash);
+  const [modal, setModal] = useState<ModalState>(null);
+  const [toast, setToast] = useState<ToastState | null>(null);
+  const [installOpen, setInstallOpen] = useState(false);
+  const toastCounter = useRef(0);
+  const { installed, canPrompt, device, promptInstall } = useInstallPrompt();
+
+  useEffect(() => {
+    function handleHashChange() {
+      setView(viewFromHash());
+    }
+    window.addEventListener('hashchange', handleHashChange);
+    return () => window.removeEventListener('hashchange', handleHashChange);
+  }, []);
+
+  useEffect(() => {
+    window.scrollTo({ top: 0 });
+  }, [view]);
+
+  useEffect(() => {
+    if (!toast) return;
+    const id = window.setTimeout(() => {
+      setToast((current) => (current?.id === toast.id ? null : current));
+    }, 4400);
+    return () => window.clearTimeout(id);
+  }, [toast]);
+
+  const navigate = useCallback((next: View) => {
+    if (window.location.hash !== `#/${next}`) {
+      window.location.hash = `#/${next}`;
+    } else {
+      setView(next);
+    }
+  }, []);
+
+  const showToast = useCallback(
+    (message: string, options?: { actionLabel?: string; onAction?: () => void }) => {
+      toastCounter.current += 1;
+      setToast({ id: toastCounter.current, message, ...options });
+    },
+    [],
+  );
+
+  const openAdd = useCallback(() => setModal({ mode: 'add', initialType: 'movie' }), []);
+  const openEdit = useCallback((itemId: string) => setModal({ mode: 'edit', itemId }), []);
+  const closeModal = useCallback(() => setModal(null), []);
+
+  const handleInstall = useCallback(async () => {
+    if (installed) return;
+    if (canPrompt) {
+      const outcome = await promptInstall();
+      if (outcome === 'accepted') {
+        showToast('«Вечер» устанавливается — скоро появится на устройстве');
+      } else if (outcome === 'unavailable') {
+        setInstallOpen(true);
+      }
+      return;
+    }
+    setInstallOpen(true);
+  }, [installed, canPrompt, promptInstall, showToast]);
+
+  const editingItem =
+    modal?.mode === 'edit' ? (items.find((item) => item.id === modal.itemId) ?? null) : null;
+
+  function handleSave(draft: ItemDraft) {
+    if (modal?.mode === 'edit') {
+      const editingId = modal.itemId;
+      const now = Date.now();
+      setItems((prev) =>
+        prev.map((item) =>
+          item.id === editingId ? { ...item, ...draft, updatedAt: now } : item,
+        ),
+      );
+      setModal(null);
+      showToast('Карточка обновлена');
+      return;
+    }
+
+    const now = Date.now();
+    const newItem: Item = { ...draft, id: makeId(), createdAt: now, updatedAt: now };
+    setItems((prev) => [newItem, ...prev]);
+    setModal(null);
+    showToast('Добавлено на полку');
+  }
+
+  function handleDelete(target: Item) {
+    setModal(null);
+    setItems((prev) => prev.filter((item) => item.id !== target.id));
+    showToast(`Убрано с полки: ${target.title}`, {
+      actionLabel: 'Вернуть',
+      onAction: () => {
+        setItems((prev) => (prev.some((item) => item.id === target.id) ? prev : [target, ...prev]));
+        showToast('Карточка возвращена на полку');
+      },
+    });
+  }
+
+  const toggleFavorite = useCallback(
+    (id: string) => {
+      setItems((prev) =>
+        prev.map((item) =>
+          item.id === id
+            ? { ...item, favorite: !item.favorite, updatedAt: Date.now() }
+            : item,
+        ),
+      );
+    },
+    [setItems],
+  );
+
+  const acceptEvening = useCallback(
+    (item: Item) => {
+      const entry: HistoryEntry = {
+        id: makeId(),
+        itemId: item.id,
+        title: item.title,
+        type: item.type,
+        tone: item.tone,
+        symbol: item.symbol,
+        at: Date.now(),
+      };
+      setHistory((prev) => [entry, ...prev]);
+      showToast(`${item.title} — в истории вечеров`);
+    },
+    [setHistory, showToast],
+  );
+
+  const removeHistory = useCallback(
+    (entryId: string) => {
+      const index = history.findIndex((entry) => entry.id === entryId);
+      const entry = history[index];
+      if (!entry) return;
+      setHistory((prev) => prev.filter((item) => item.id !== entryId));
+      showToast('Запись убрана из истории', {
+        actionLabel: 'Вернуть',
+        onAction: () => {
+          setHistory((prev) => {
+            if (prev.some((item) => item.id === entry.id)) return prev;
+            const next = [...prev];
+            next.splice(Math.min(index, next.length), 0, entry);
+            return next;
+          });
+          showToast('Запись возвращена в историю');
+        },
+      });
+    },
+    [history, setHistory, showToast],
+  );
+
+  const resetAll = useCallback(() => {
+    setItems([]);
+    setHistory([]);
+    showToast('Полка и история очищены — можно собирать своё');
+  }, [setItems, setHistory, showToast]);
+
+  return (
+    <div className="app">
+      <Sidebar view={view} onNavigate={navigate} onInstall={handleInstall} installed={installed} />
+
+      <main className="main">
+        <div className="mobile-top">
+          <button
+            type="button"
+            className="brand brand--mobile"
+            onClick={() => navigate('evening')}
+            aria-label="Вечер — на главную"
+          >
+            <span className="brand__mark">
+              <MoonStar size={18} strokeWidth={1.9} />
+            </span>
+            <span className="brand__name">
+              вечер<span className="brand__dot">.</span>
+            </span>
+          </button>
+          <div className="mobile-top__actions">
+            {!installed && (
+              <button
+                type="button"
+                className="mobile-install-btn"
+                onClick={handleInstall}
+                aria-label="Установить приложение"
+                title="Установить приложение"
+              >
+                <Download size={17} strokeWidth={1.9} />
+              </button>
+            )}
+            <span className="profile__avatar profile__avatar--sm" aria-hidden="true">
+              А
+            </span>
+          </div>
+        </div>
+
+        <div className="content">
+          <div className="view" key={view}>
+            {view === 'evening' && (
+              <EveningView
+                items={items}
+                history={history}
+                onAccept={acceptEvening}
+                onOpenAdd={openAdd}
+                onOpenEdit={openEdit}
+                onNavigate={navigate}
+              />
+            )}
+            {view === 'library' && (
+              <LibraryView
+                items={items}
+                onAdd={openAdd}
+                onEdit={openEdit}
+                onToggleFavorite={toggleFavorite}
+              />
+            )}
+            {view === 'stats' && (
+              <StatsView
+                items={items}
+                history={history}
+                onAdd={openAdd}
+                onNavigate={navigate}
+                onRemoveHistory={removeHistory}
+                onResetAll={resetAll}
+              />
+            )}
+          </div>
+        </div>
+      </main>
+
+      <nav className="mobile-nav" aria-label="Разделы">
+        {NAV_ITEMS.map((item) => {
+          const Icon = item.icon;
+          const active = view === item.id;
+          return (
+            <button
+              key={item.id}
+              type="button"
+              className={`mobile-nav__item ${active ? 'is-active' : ''}`}
+              aria-current={active ? 'page' : undefined}
+              onClick={() => navigate(item.id)}
+            >
+              <Icon size={20} strokeWidth={1.9} />
+              <span>{item.label}</span>
+            </button>
+          );
+        })}
+      </nav>
+
+      {modal?.mode === 'add' && (
+        <ItemModal
+          item={null}
+          initialType={modal.initialType}
+          onSave={handleSave}
+          onClose={closeModal}
+        />
+      )}
+      {modal?.mode === 'edit' && editingItem && (
+        <ItemModal
+          key={editingItem.id}
+          item={editingItem}
+          onSave={handleSave}
+          onClose={closeModal}
+          onDelete={handleDelete}
+        />
+      )}
+
+      {installOpen && (
+        <InstallGuide device={device} onClose={() => setInstallOpen(false)} />
+      )}
+
+      {toast && (
+        <div className="toast" role="status" aria-live="polite">
+          <span className="toast__icon">
+            <Check size={15} strokeWidth={2.4} />
+          </span>
+          <span className="toast__text">{toast.message}</span>
+          {toast.actionLabel && (
+            <button
+              type="button"
+              className="toast__action"
+              onClick={() => {
+                const action = toast.onAction;
+                setToast(null);
+                action?.();
+              }}
+            >
+              {toast.actionLabel}
+            </button>
+          )}
+          <button
+            type="button"
+            className="toast__close"
+            onClick={() => setToast(null)}
+            aria-label="Закрыть уведомление"
+          >
+            <X size={15} />
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}

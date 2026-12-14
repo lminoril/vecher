@@ -1,0 +1,65 @@
+{
+  "name": "Вечер — что посмотреть, во что поиграть, что послушать",
+  "short_name": "Вечер",
+  "description": "Личная полка фильмов, игр и музыки и рулетка настроения, которая выбирает, чем заняться сегодня.",
+  "lang": "ru",
+  "dir": "ltr",
+  "id": "./",
+  "start_url": "./#/evening",
+  "scope": "./",
+  "display": "standalone",
+  "display_override": ["standalone", "minimal-ui"],
+  "orientation": "any",
+  "theme_color": "#0c0912",
+  "background_color": "#0c0912",
+  "categories": ["entertainment", "lifestyle", "music"],
+  "icons": [
+    {
+      "src": "icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icons/icon-maskable-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
+    {
+      "src": "icons/icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Подобрать вечер",
+      "short_name": "Подбор",
+      "description": "Рулетка настроения",
+      "url": "./#/evening",
+      "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
+      "name": "Моя полка",
+      "short_name": "Полка",
+      "description": "Кино, игры и музыка",
+      "url": "./#/library",
+      "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
+      "name": "Итоги",
+      "short_name": "Итоги",
+      "description": "История вечеров и статистика",
+      "url": "./#/stats",
+      "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" }]
+    }
+  ]
+}
