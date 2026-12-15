@@ -27,6 +27,7 @@ interface EveningViewProps {
   onOpenAdd: () => void;
   onOpenEdit: (id: string) => void;
   onNavigate: (view: View) => void;
+  userName: string;
 }
 
 type Phase = 'idle' | 'spinning' | 'revealed';
@@ -190,6 +191,7 @@ export function EveningView({
   onOpenAdd,
   onOpenEdit,
   onNavigate,
+  userName,
 }: EveningViewProps) {
   const [time, setTime] = useState(120);
   const [mood, setMood] = useState<MoodId | null>(null);
@@ -274,7 +276,9 @@ export function EveningView({
   }, [phase, resultId, result]);
 
   const spinning = phase === 'spinning';
-  const greeting = `${greetingForHour(new Date().getHours())}, Александр`;
+  const greeting = `${greetingForHour(new Date().getHours())}${
+    userName.trim() ? `, ${userName.trim()}` : ''
+  }`;
 
   function resetResult() {
     if (spinning) return;

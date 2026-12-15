@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
 import { Cloud, LogIn, LogOut, Send, UserPlus, UserRound } from 'lucide-react';
 
@@ -18,6 +18,7 @@ interface AccountPanelProps {
   onSignOut: () => Promise<void>;
   sharing: boolean;
   onShareImported: () => Promise<void>;
+  initialName?: string;
 }
 
 export function AccountPanel({
@@ -29,13 +30,18 @@ export function AccountPanel({
   onSignOut,
   sharing,
   onShareImported,
+  initialName = '',
 }: AccountPanelProps) {
   const [mode, setMode] = useState<'login' | 'register'>('login');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [displayName, setDisplayName] = useState('');
+  const [displayName, setDisplayName] = useState(initialName);
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState<{ kind: 'error' | 'info'; text: string } | null>(null);
+
+  useEffect(() => {
+    if (!displayName.trim() && initialName.trim()) setDisplayName(initialName.trim());
+  }, [initialName, displayName]);
 
   const syncLabel =
     syncState === 'synced'

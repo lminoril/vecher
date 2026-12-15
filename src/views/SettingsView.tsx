@@ -46,6 +46,7 @@ interface SettingsViewProps {
   onSignOut: () => Promise<void>;
   sharing: boolean;
   onShareImported: () => Promise<void>;
+  suggestedName: string;
   onResetAll: () => void;
   onNotify: (message: string) => void;
 }
@@ -93,6 +94,7 @@ export function SettingsView({
   onSignOut,
   sharing,
   onShareImported,
+  suggestedName,
   onResetAll,
   onNotify,
 }: SettingsViewProps) {
@@ -306,6 +308,7 @@ export function SettingsView({
             onSignOut={onSignOut}
             sharing={sharing}
             onShareImported={onShareImported}
+            initialName={suggestedName}
           />
         <section className="panel settings-panel">
           <header className="panel__head">

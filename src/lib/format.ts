@@ -27,6 +27,12 @@ function capitalize(text: string): string {
   return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
+/** Первая буква имени для аватара; если имени нет — фирменная «В». */
+export function nameInitial(name: string): string {
+  const first = Array.from(name.trim())[0];
+  return first ? first.toLocaleUpperCase('ru-RU') : 'В';
+}
+
 export function formatToday(date: Date = new Date()): string {
   const text = new Intl.DateTimeFormat('ru-RU', {
     weekday: 'long',

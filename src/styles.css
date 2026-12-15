@@ -3913,6 +3913,110 @@ svg {
   padding: 16px 20px;
 }
 
+/* ---------- Первый запуск: имя без аккаунта ---------- */
+
+.name-prompt {
+  position: fixed;
+  inset: 0;
+  z-index: 1600;
+  display: grid;
+  place-items: center;
+  padding: 22px;
+  background: rgba(8, 6, 12, 0.78);
+  backdrop-filter: blur(10px);
+  animation: name-prompt-in 0.3s ease both;
+}
+
+.name-prompt__glow {
+  position: absolute;
+  width: min(520px, 95vw);
+  height: min(520px, 95vw);
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(255, 169, 110, 0.16), rgba(171, 120, 255, 0.06) 42%, transparent 68%);
+  pointer-events: none;
+}
+
+.name-prompt__card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: min(430px, 100%);
+  padding: 28px;
+  border: 1px solid var(--line-strong);
+  border-radius: 24px;
+  background: linear-gradient(160deg, #201625, #120d18 72%);
+  box-shadow: 0 34px 90px -32px rgba(0, 0, 0, 0.85);
+}
+
+.name-prompt__card h2 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: clamp(26px, 6vw, 32px);
+  line-height: 1.1;
+  letter-spacing: -0.03em;
+}
+
+.name-prompt__card p {
+  color: var(--muted);
+  font-size: 12.5px;
+  line-height: 1.55;
+}
+
+.name-prompt__field {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  margin-top: 4px;
+  color: var(--muted-2);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.name-prompt__field input {
+  width: 100%;
+  padding: 13px 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  outline: none;
+  color: var(--text);
+  background: rgba(255, 255, 255, 0.05);
+  font-size: 15px;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.name-prompt__field input::placeholder {
+  color: var(--muted-2);
+}
+
+.name-prompt__field input:focus {
+  border-color: rgba(255, 184, 107, 0.55);
+  box-shadow: 0 0 0 3px rgba(255, 184, 107, 0.1);
+}
+
+.name-prompt .btn {
+  align-self: flex-start;
+  margin-top: 4px;
+}
+
+@keyframes name-prompt-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@media (max-width: 520px) {
+  .name-prompt__card {
+    padding: 24px 20px;
+  }
+  .name-prompt .btn {
+    align-self: stretch;
+  }
+}
+
 .account-panel {
   gap: 14px;
 }

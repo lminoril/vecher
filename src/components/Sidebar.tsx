@@ -9,6 +9,7 @@ import {
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import type { View } from '../types';
+import { nameInitial } from '../lib/format';
 
 interface NavItem {
   id: View;
@@ -30,9 +31,11 @@ interface SidebarProps {
   onInstall: () => void;
   installed: boolean;
   accountEmail?: string | null;
+  profileName?: string;
 }
 
-export function Sidebar({ view, onNavigate, onInstall, installed, accountEmail }: SidebarProps) {
+export function Sidebar({ view, onNavigate, onInstall, installed, accountEmail, profileName }: SidebarProps) {
+  const shownName = profileName?.trim() || 'Гость';
   return (
     <aside className="sidebar">
       <button
@@ -94,9 +97,9 @@ export function Sidebar({ view, onNavigate, onInstall, installed, accountEmail }
       </div>
 
       <div className="profile">
-        <span className="profile__avatar">А</span>
+        <span className="profile__avatar">{nameInitial(shownName)}</span>
         <span className="profile__text">
-          <span className="profile__name">Александр</span>
+          <span className="profile__name">{shownName}</span>
           <span className="profile__role">{accountEmail ? accountEmail : 'ценитель хороших вечеров'}</span>
         </span>
       </div>

@@ -4,6 +4,7 @@ import { Check, Download, MoonStar, X } from 'lucide-react';
 import { InstallGuide } from './components/InstallGuide';
 import { ItemModal } from './components/ItemModal';
 import { LaunchSplash } from './components/LaunchSplash';
+import { NamePrompt } from './components/NamePrompt';
 import { NAV_ITEMS, Sidebar } from './components/Sidebar';
 import { createSeedHistory, createSeedItems } from './data/seed';
 import { mergeHistory, mergeItems } from './lib/backup';
@@ -11,6 +12,7 @@ import type { BackupFile, ImportMode } from './lib/backup';
 import { catalogItemToItem } from './lib/catalog';
 import { loadRemoteState, saveRemoteState } from './lib/cloud';
 import { findArtwork, needsEnrichment } from './lib/enrichment';
+import { nameInitial } from './lib/format';
 import { publishImportedItems } from './lib/sharing';
 import { makeId, useStoredState } from './lib/storage';
 import { supabase } from './lib/supabase';
@@ -73,6 +75,11 @@ export default function App() {
     'vecher.history.v1',
     () => createSeedHistory(),
     Array.isArray,
+  );
+  const [profileName, setProfileName] = useStoredState<string>(
+    'vecher.profileName.v1',
+    () => '',
+    (value): value is string => typeof value === 'string',
   );
   const [view, setView] = useState<View>(viewFromHash);
   const [modal, setModal] = useState<ModalState>(null);
@@ -156,6 +163,24 @@ export default function App() {
   }, []);
 
   const accountId = session?.user.id ?? null;
+  const metadataName =
+    typeof session?.user.user_metadata?.display_name === 'string'
+      ? session.user.user_metadata.display_name.trim()
+      : '';
+  const fallbackAccountName = metadataName || session?.user.email?.split('@')[0] || '';
+  const displayName = profileName.trim() || fallbackAccountName;
+  const showNamePrompt =
+    authReady &&
+    typeof navigator !== 'undefined' &&
+    !navigator.webdriver &&
+    !profileName.trim() &&
+    !session;
+
+  useEffect(() => {
+    if (authReady && !profileName.trim() && fallbackAccountName) {
+      setProfileName(fallbackAccountName.slice(0, 40));
+    }
+  }, [authReady, profileName, fallbackAccountName, setProfileName]);
 
   useEffect(() => {
     if (!accountId) {
@@ -219,12 +244,13 @@ export default function App() {
         options: { data: { display_name: displayName.trim() || email.split('@')[0] } },
       });
       if (error) return { error: error.message };
+      if (displayName.trim()) setProfileName(displayName.trim().slice(0, 40));
       if (!data.session) {
         return { message: `Аккаунт создан. Подтверди почту ${email} по ссылке из письма — потом войди здесь.` };
       }
       return {};
     },
-    [],
+    [setProfileName],
   );
 
   const handleSignOut = useCallback(async () => {
@@ -521,6 +547,7 @@ export default function App() {
         onInstall={handleInstall}
         installed={installed}
         accountEmail={session?.user.email ?? null}
+        profileName={displayName || 'Гость'}
       />
 
       <main className="main">
@@ -551,7 +578,7 @@ export default function App() {
               </button>
             )}
             <span className="profile__avatar profile__avatar--sm" aria-hidden="true">
-              А
+              {nameInitial(displayName)}
             </span>
           </div>
         </div>
@@ -566,6 +593,7 @@ export default function App() {
                 onOpenAdd={openAdd}
                 onOpenEdit={openEdit}
                 onNavigate={navigate}
+                userName={displayName}
               />
             )}
             {view === 'discover' && (
@@ -611,6 +639,7 @@ export default function App() {
                 onSignOut={handleSignOut}
                 sharing={sharing}
                 onShareImported={handleShareImported}
+                suggestedName={profileName}
                 onResetAll={resetAll}
                 onNotify={showToast}
               />
@@ -691,6 +720,15 @@ export default function App() {
       )}
 
       {introPhase !== 'done' && <LaunchSplash leaving={introPhase === 'leaving'} />}
+
+      {showNamePrompt && (
+        <NamePrompt
+          onSave={(name) => {
+            setProfileName(name);
+            showToast(`Приятно познакомиться, ${name}`);
+          }}
+        />
+      )}
     </div>
   );
 }

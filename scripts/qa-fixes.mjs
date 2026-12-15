@@ -97,6 +97,38 @@ async function open(hash = '') {
   await context.close();
 }
 
+// 4. Первый запуск без имени: спрашиваем имя, показываем его и подставляем в регистрацию.
+{
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, locale: 'ru-RU', isMobile: true, hasTouch: true });
+  await context.addInitScript(() => {
+    Object.defineProperty(navigator, 'webdriver', { get: () => false });
+  });
+  const page = await context.newPage();
+  page.on('pageerror', (error) => problems.push(`profile pageerror: ${error.message}`));
+  await page.goto(baseUrl, { waitUntil: 'domcontentloaded' });
+  await page.locator('.name-prompt').waitFor({ state: 'visible', timeout: 6000 });
+  await page.locator('.launch-splash').waitFor({ state: 'detached', timeout: 5000 }).catch(() => {});
+  await page.locator('.name-prompt input').fill('Александр');
+  await page.locator('.name-prompt button[type="submit"]').click();
+  await page.locator('.name-prompt').waitFor({ state: 'detached', timeout: 5000 });
+  const profile = await page.evaluate(() => localStorage.getItem('vecher.profileName.v1'));
+  console.log('onboarding name saved:', profile, '| sidebar:', (await page.locator('.profile__name').first().innerText()).trim());
+  if (profile !== '"Александр"') problems.push('name was not saved locally');
+  if ((await page.locator('.profile__name').first().innerText()).trim() !== 'Александр') problems.push('sidebar name was not updated');
+  if (!(await page.locator('.page-head h1, h1').first().innerText()).includes('Александр')) problems.push('greeting does not use local name');
+  await page.goto(`${baseUrl}#/settings`, { waitUntil: 'networkidle' });
+  await page.waitForTimeout(500);
+  const accountPanel = page.locator('.account-panel');
+  await accountPanel.getByRole('tab', { name: 'Создать аккаунт' }).click();
+  const suggestedName = await accountPanel.locator('.account-field input').first().inputValue();
+  console.log('signup prefilled name:', suggestedName);
+  if (suggestedName !== 'Александр') problems.push('signup display name was not prefilled');
+  const manifest = await page.evaluate(async () => (await fetch('/manifest.webmanifest')).json());
+  console.log('manifest display for phone shortcut:', manifest.display, manifest.display_override);
+  if (manifest.display !== 'browser') problems.push('manifest is not in browser display mode');
+  await context.close();
+}
+
 await browser.close();
 if (problems.length > 0) {
   console.log('PROBLEMS:');
