@@ -20,9 +20,41 @@ const problems = [];
   await page.goto(baseUrl, { waitUntil: 'domcontentloaded' });
   await page.waitForTimeout(850);
   console.log('launch splash visible:', await page.locator('.launch-splash').isVisible());
+  console.log('launch splash original mark (svg):', await page.locator('.launch-splash__mark svg').count());
   await page.screenshot({ path: path.join(root, 'docs', 'screens', 'launch-desktop.png') });
   await page.locator('.launch-splash').waitFor({ state: 'detached', timeout: 5000 });
   console.log('launch splash finished, picker visible:', await page.locator('.picker-card').isVisible());
+  await context.close();
+}
+
+// Телефон с включённым «уменьшением движения»: наша анимация всё равно запускается.
+{
+  const context = await browser.newContext({
+    viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true,
+    reducedMotion: 'reduce', locale: 'ru-RU',
+  });
+  await context.addInitScript(() => {
+    Object.defineProperty(navigator, 'webdriver', { get: () => false });
+  });
+  const page = await context.newPage();
+  page.on('pageerror', (error) => problems.push(`mobile pageerror: ${error.message}`));
+  await page.goto(baseUrl, { waitUntil: 'domcontentloaded' });
+  await page.waitForTimeout(650);
+  const state = await page.evaluate(() => {
+    const splash = document.querySelector('.launch-splash');
+    const mark = document.querySelector('.launch-splash__mark');
+    return {
+      visible: Boolean(splash),
+      duration: mark ? getComputedStyle(mark).animationDuration : null,
+      originalMark: Boolean(document.querySelector('.launch-splash__mark svg')),
+    };
+  });
+  console.log('mobile reduced-motion launch:', state);
+  if (!state.visible || !state.originalMark || state.duration === '0.01ms' || state.duration === '0.00001s') {
+    problems.push('mobile launch animation missing or disabled');
+  }
+  await page.screenshot({ path: path.join(root, 'docs', 'screens', 'launch-mobile.png') });
+  await page.locator('.launch-splash').waitFor({ state: 'detached', timeout: 5000 });
   await context.close();
 }
 

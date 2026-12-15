@@ -52,10 +52,9 @@ interface AuthActionResult {
 
 function initialIntroPhase(): IntroPhase {
   if (typeof window === 'undefined') return 'done';
-  // Анимацию пропускаем для reduced-motion и автоматических браузерных тестов.
-  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches || navigator.webdriver) {
-    return 'done';
-  }
+  // Пропускаем только автоматические браузерные тесты. На телефоне с включённым
+  // энергосбережением/уменьшением анимаций наша заставка всё равно должна запускаться.
+  if (navigator.webdriver) return 'done';
   return 'show';
 }
 
