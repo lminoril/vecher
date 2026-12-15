@@ -35,7 +35,7 @@ export interface Item {
   durationMin: number;
   moods: MoodId[];
   status: Status;
-  /** 0 — ещё без оценки, 1–5 — звёзды. */
+  /** 0 — ещё без оценки, 0.5–5 — звёзды с половинами (как в Letterboxd). */
   rating: number;
   note: string;
   favorite: boolean;
@@ -45,6 +45,8 @@ export interface Item {
   coverUrl?: string;
   /** id карточки каталога, из которой добавлена вещь — чтобы не добавлять дважды. */
   catalogId?: string;
+  /** Для музыки: альбом или отдельный трек. У старых карточек без поля — альбом. */
+  musicKind?: 'album' | 'track';
   createdAt: number;
   updatedAt: number;
 }
@@ -83,7 +85,9 @@ export interface CatalogItem {
   coverUrl: string;
   tone: ToneId;
   symbol: string;
-  source: 'cinemeta' | 'steam' | 'itunes';
+  source: 'cinemeta' | 'steam' | 'itunes' | 'deezer' | 'community';
+  /** Для музыки: альбом или трек (у старых записей — альбом). */
+  musicKind?: 'album' | 'track';
 }
 
 export interface CatalogFile {

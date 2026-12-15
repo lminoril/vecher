@@ -1,8 +1,9 @@
-import { Clock3, Heart, Star } from 'lucide-react';
+import { Clock3, Heart } from 'lucide-react';
 import { formatDuration } from '../lib/format';
 import { MEDIA, STATUS_META } from '../lib/meta';
 import type { Item } from '../types';
 import { CoverArt } from './CoverArt';
+import { StarRating } from './Stars';
 
 interface ItemCardProps {
   item: Item;
@@ -14,6 +15,8 @@ export function ItemCard({ item, onEdit, onToggleFavorite }: ItemCardProps) {
   const media = MEDIA[item.type];
   const status = STATUS_META[item.status];
   const Icon = media.icon;
+  const typeLabel =
+    item.type === 'music' ? (item.musicKind === 'track' ? 'Трек' : 'Альбом') : media.typeLabel;
 
   return (
     <article className="item-card" data-type={item.type}>
@@ -34,13 +37,12 @@ export function ItemCard({ item, onEdit, onToggleFavorite }: ItemCardProps) {
           <span className="item-card__eyebrow">
             <span className="item-card__type">
               <Icon size={12} strokeWidth={2} />
-              {media.typeLabel}
+              {typeLabel}
               {item.year ? ` · ${item.year}` : ''}
             </span>
             {item.rating > 0 && (
-              <span className="item-card__rating" aria-label={`Оценка ${item.rating} из 5`}>
-                <Star size={12} fill="currentColor" />
-                {item.rating}
+              <span className="item-card__rating">
+                <StarRating value={item.rating} size={13} />
               </span>
             )}
           </span>

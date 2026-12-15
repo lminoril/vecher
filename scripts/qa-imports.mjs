@@ -110,7 +110,7 @@ const visibleCatalogIds = await page.evaluate(() => {
 });
 console.log('catalogIds on shelf:', visibleCatalogIds);
 
-if (stored.length !== 22) problems.push(`expected 22 items after imports, got ${stored.length}`);
+if (stored.length !== 21) problems.push(`expected 21 items after imports, got ${stored.length}`);
 await browser.close();
 if (problems.length > 0) {
   console.log('PROBLEMS:');

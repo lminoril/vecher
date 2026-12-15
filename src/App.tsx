@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import type { Session } from '@supabase/supabase-js';
 import { Check, Download, MoonStar, X } from 'lucide-react';
 import { InstallGuide } from './components/InstallGuide';
 import { ItemModal } from './components/ItemModal';
@@ -8,8 +9,11 @@ import { createSeedHistory, createSeedItems } from './data/seed';
 import { mergeHistory, mergeItems } from './lib/backup';
 import type { BackupFile, ImportMode } from './lib/backup';
 import { catalogItemToItem } from './lib/catalog';
-import { findArtwork } from './lib/enrichment';
+import { loadRemoteState, saveRemoteState } from './lib/cloud';
+import { findArtwork, needsEnrichment } from './lib/enrichment';
+import { publishImportedItems } from './lib/sharing';
 import { makeId, useStoredState } from './lib/storage';
+import { supabase } from './lib/supabase';
 import { useInstallPrompt } from './lib/useInstallPrompt';
 import { VIEWS } from './types';
 import type { CatalogItem, HistoryEntry, Item, ItemDraft, MediaType, View } from './types';
@@ -37,6 +41,13 @@ interface EnrichProgress {
   done: number;
   total: number;
   found: number;
+}
+
+type SyncState = 'local' | 'syncing' | 'synced' | 'error';
+
+interface AuthActionResult {
+  error?: string;
+  message?: string;
 }
 
 function initialIntroPhase(): IntroPhase {
@@ -70,9 +81,14 @@ export default function App() {
   const [installOpen, setInstallOpen] = useState(false);
   const [introPhase, setIntroPhase] = useState<IntroPhase>(initialIntroPhase);
   const [enrichProgress, setEnrichProgress] = useState<EnrichProgress | null>(null);
+  const [session, setSession] = useState<Session | null>(null);
+  const [authReady, setAuthReady] = useState(false);
+  const [syncState, setSyncState] = useState<SyncState>('local');
+  const [sharing, setSharing] = useState(false);
   const toastCounter = useRef(0);
   const enrichQueueRef = useRef<Item[]>([]);
   const enrichRunningRef = useRef(false);
+  const syncReadyRef = useRef(false);
   const { installed, canPrompt, device, promptInstall } = useInstallPrompt();
 
   useEffect(() => {
@@ -123,12 +139,129 @@ export default function App() {
     [],
   );
 
+  useEffect(() => {
+    let active = true;
+    void supabase.auth.getSession().then(({ data }) => {
+      if (!active) return;
+      setSession(data.session);
+      setAuthReady(true);
+    });
+    const { data } = supabase.auth.onAuthStateChange((_event, nextSession) => {
+      setSession(nextSession);
+      setAuthReady(true);
+    });
+    return () => {
+      active = false;
+      data.subscription.unsubscribe();
+    };
+  }, []);
+
+  const accountId = session?.user.id ?? null;
+
+  useEffect(() => {
+    if (!accountId) {
+      syncReadyRef.current = false;
+      setSyncState('local');
+      return;
+    }
+    let cancelled = false;
+    syncReadyRef.current = false;
+    setSyncState('syncing');
+    void (async () => {
+      try {
+        const remote = await loadRemoteState(accountId);
+        if (cancelled) return;
+        let nextItems = items;
+        let nextHistory = history;
+        if (remote && (remote.items.length > 0 || remote.history.length > 0)) {
+          nextItems = mergeItems(items, remote.items);
+          nextHistory = mergeHistory(history, remote.history);
+          setItems(nextItems);
+          setHistory(nextHistory);
+        }
+        await saveRemoteState(accountId, nextItems, nextHistory);
+        if (cancelled) return;
+        syncReadyRef.current = true;
+        setSyncState('synced');
+      } catch {
+        if (cancelled) return;
+        syncReadyRef.current = false;
+        setSyncState('error');
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+    // Синхронизация запускается только при смене аккаунта; локальные items берём на момент входа.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [accountId]);
+
+  useEffect(() => {
+    if (!accountId || !syncReadyRef.current) return;
+    setSyncState('syncing');
+    const timer = window.setTimeout(() => {
+      void saveRemoteState(accountId, items, history)
+        .then(() => setSyncState('synced'))
+        .catch(() => setSyncState('error'));
+    }, 900);
+    return () => window.clearTimeout(timer);
+  }, [items, history, accountId]);
+
+  const handleSignIn = useCallback(async (email: string, password: string): Promise<AuthActionResult> => {
+    const { error } = await supabase.auth.signInWithPassword({ email, password });
+    return error ? { error: error.message } : {};
+  }, []);
+
+  const handleSignUp = useCallback(
+    async (email: string, password: string, displayName: string): Promise<AuthActionResult> => {
+      const { data, error } = await supabase.auth.signUp({
+        email,
+        password,
+        options: { data: { display_name: displayName.trim() || email.split('@')[0] } },
+      });
+      if (error) return { error: error.message };
+      if (!data.session) {
+        return { message: `Аккаунт создан. Подтверди почту ${email} по ссылке из письма — потом войди здесь.` };
+      }
+      return {};
+    },
+    [],
+  );
+
+  const handleSignOut = useCallback(async () => {
+    await supabase.auth.signOut();
+    syncReadyRef.current = false;
+    setSession(null);
+    showToast('Вы вышли из аккаунта — полка осталась на этом устройстве');
+  }, [showToast]);
+
+  const handleShareImported = useCallback(async () => {
+    if (!session) {
+      showToast('Сначала войди в аккаунт');
+      return;
+    }
+    setSharing(true);
+    try {
+      const result = await publishImportedItems(items);
+      if (result.added > 0) {
+        showToast(`В «Открытия» для всех добавлено: ${result.added}`);
+      } else if (result.alreadyKnown > 0) {
+        showToast('Всё новое уже есть в «Открытиях» — дубликаты не нужны');
+      } else {
+        showToast('Пока нечего поделиться: у новых импортированных вещей ещё нет обложек');
+      }
+    } catch (error) {
+      showToast(error instanceof Error ? error.message : 'Не получилось поделиться');
+    } finally {
+      setSharing(false);
+    }
+  }, [items, session, showToast]);
+
   const enrichItems = useCallback(
     async (targets: Item[]) => {
       const fresh = targets.filter(
         (item) =>
-          !item.coverUrl &&
-          (item.id.startsWith('letterboxd-') || item.id.startsWith('spotify-')) &&
+          needsEnrichment(item) &&
           !enrichQueueRef.current.some((queued) => queued.id === item.id),
       );
       if (fresh.length === 0) return;
@@ -148,11 +281,11 @@ export default function App() {
                 if (!item) return;
                 try {
                   const patch = await findArtwork(item);
-                  if (patch?.coverUrl) {
+                  if (patch && Object.keys(patch).length > 0) {
                     found += 1;
                     setItems((prev) =>
                       prev.map((existing) =>
-                        existing.id === item.id && !existing.coverUrl
+                        existing.id === item.id && needsEnrichment(existing)
                           ? {
                               ...existing,
                               ...patch,
@@ -182,12 +315,19 @@ export default function App() {
       }
       showToast(
         found > 0
-          ? `Обложки найдены: ${found} из ${done}`
-          : `Обложки не нашлись для ${done} позиций — можно попробовать позже`,
+          ? `Данные импорта дополнены: ${found} из ${done}`
+          : `Не удалось дополнить ${done} позиций — можно попробовать позже`,
       );
     },
     [setItems, showToast],
   );
+
+  useEffect(() => {
+    // После обновления версии дозаполняем жанры/настроения/обложки у старых импортов.
+    void enrichItems(items);
+    // Только при запуске: дальше новые импорты запускают обогащение сами.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const openAdd = useCallback(() => setModal({ mode: 'add', initialType: 'movie' }), []);
   const openEdit = useCallback((itemId: string) => setModal({ mode: 'edit', itemId }), []);
@@ -376,7 +516,13 @@ export default function App() {
 
   return (
     <div className="app">
-      <Sidebar view={view} onNavigate={navigate} onInstall={handleInstall} installed={installed} />
+      <Sidebar
+        view={view}
+        onNavigate={navigate}
+        onInstall={handleInstall}
+        installed={installed}
+        accountEmail={session?.user.email ?? null}
+      />
 
       <main className="main">
         <div className="mobile-top">
@@ -453,17 +599,19 @@ export default function App() {
                 history={history}
                 onImport={importBackup}
                 onImportLibrary={importLibraryItems}
-                missingCovers={
-                  items.filter(
-                    (item) =>
-                      !item.coverUrl &&
-                      (item.id.startsWith('letterboxd-') || item.id.startsWith('spotify-')),
-                  ).length
-                }
+                missingCovers={items.filter(needsEnrichment).length}
                 enrichProgress={enrichProgress}
                 onEnrichCovers={() => {
                   void enrichItems(items);
                 }}
+                authReady={authReady}
+                accountEmail={session?.user.email ?? null}
+                syncState={syncState}
+                onSignIn={handleSignIn}
+                onSignUp={handleSignUp}
+                onSignOut={handleSignOut}
+                sharing={sharing}
+                onShareImported={handleShareImported}
                 onResetAll={resetAll}
                 onNotify={showToast}
               />

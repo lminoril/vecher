@@ -33,7 +33,7 @@ const problems = [];
   page.on('pageerror', (error) => problems.push(`pageerror: ${error.message}`));
   await page.goto(`${baseUrl}#/settings`, { waitUntil: 'networkidle' });
   await page.waitForTimeout(500);
-  const boxes = await page.locator('.settings-panel').evaluateAll((els) =>
+  const boxes = await page.locator('.settings-panel:not(.settings-panel--wide)').evaluateAll((els) =>
     els.slice(0, 4).map((el) => {
       const rect = el.getBoundingClientRect();
       return { top: Math.round(rect.top), height: Math.round(rect.height) };

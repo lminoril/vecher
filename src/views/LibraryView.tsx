@@ -22,6 +22,7 @@ export function LibraryView({ items, onAdd, onEdit, onToggleFavorite }: LibraryV
   const [typeFilter, setTypeFilter] = useState<TypeTab>('all');
   const [statusFilter, setStatusFilter] = useState<StatusTab>('all');
   const [query, setQuery] = useState('');
+  const [musicFilter, setMusicFilter] = useState<'album' | 'track'>('album');
 
   const counts = useMemo(() => {
     const result: Record<TypeTab, number> = {
@@ -40,11 +41,13 @@ export function LibraryView({ items, onAdd, onEdit, onToggleFavorite }: LibraryV
         .filter(
           (item) =>
             (typeFilter === 'all' || item.type === typeFilter) &&
+            (typeFilter !== 'music' ||
+              (musicFilter === 'track' ? item.musicKind === 'track' : item.musicKind !== 'track')) &&
             (statusFilter === 'all' || item.status === statusFilter) &&
             matchesQuery(item, query),
         )
         .sort((a, b) => b.createdAt - a.createdAt),
-    [items, typeFilter, statusFilter, query],
+    [items, typeFilter, statusFilter, query, musicFilter],
   );
 
   const tabs: { id: TypeTab; label: string; icon: typeof LibraryBig }[] = [
@@ -62,6 +65,7 @@ export function LibraryView({ items, onAdd, onEdit, onToggleFavorite }: LibraryV
     setTypeFilter('all');
     setStatusFilter('all');
     setQuery('');
+    setMusicFilter('album');
   }
 
   return (
@@ -134,6 +138,26 @@ export function LibraryView({ items, onAdd, onEdit, onToggleFavorite }: LibraryV
           </div>
 
           <div className="library-sub">
+            {typeFilter === 'music' && (
+              <div className="music-kind-switch" role="group" aria-label="Формат музыки">
+                <button
+                  type="button"
+                  className={`music-kind-btn ${musicFilter === 'album' ? 'is-active' : ''}`}
+                  aria-pressed={musicFilter === 'album'}
+                  onClick={() => setMusicFilter('album')}
+                >
+                  Альбомы
+                </button>
+                <button
+                  type="button"
+                  className={`music-kind-btn ${musicFilter === 'track' ? 'is-active' : ''}`}
+                  aria-pressed={musicFilter === 'track'}
+                  onClick={() => setMusicFilter('track')}
+                >
+                  Треки
+                </button>
+              </div>
+            )}
             <div className="status-filter" role="group" aria-label="Фильтр по статусу">
               <button
                 type="button"

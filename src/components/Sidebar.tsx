@@ -29,9 +29,10 @@ interface SidebarProps {
   onNavigate: (view: View) => void;
   onInstall: () => void;
   installed: boolean;
+  accountEmail?: string | null;
 }
 
-export function Sidebar({ view, onNavigate, onInstall, installed }: SidebarProps) {
+export function Sidebar({ view, onNavigate, onInstall, installed, accountEmail }: SidebarProps) {
   return (
     <aside className="sidebar">
       <button
@@ -96,11 +97,12 @@ export function Sidebar({ view, onNavigate, onInstall, installed }: SidebarProps
         <span className="profile__avatar">А</span>
         <span className="profile__text">
           <span className="profile__name">Александр</span>
-          <span className="profile__role">ценитель хороших вечеров</span>
+          <span className="profile__role">{accountEmail ? accountEmail : 'ценитель хороших вечеров'}</span>
         </span>
       </div>
       <p className="sidebar__note">
-        <span className="live-dot" /> Всё хранится в этом браузере
+        <span className="live-dot" />{' '}
+        {accountEmail ? 'Аккаунт подключён · синхронизация' : 'Всё хранится в этом браузере'}
       </p>
     </aside>
   );

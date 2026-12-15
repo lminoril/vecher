@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import type { FormEvent } from 'react';
-import { Check, Star, Trash2, X } from 'lucide-react';
+import { Check, Trash2, X } from 'lucide-react';
 import {
   MEDIA,
   MEDIA_ORDER,
@@ -11,6 +11,7 @@ import { STATUSES, TONE_IDS } from '../types';
 import type { Item, ItemDraft, MediaType, MoodId } from '../types';
 import { CoverArt } from './CoverArt';
 import { Modal } from './Modal';
+import { StarRatingInput } from './Stars';
 
 interface FieldErrors {
   title?: string;
@@ -63,6 +64,7 @@ function draftFromItem(item: Item): ItemDraft {
     symbol: item.symbol,
     coverUrl: item.coverUrl,
     catalogId: item.catalogId,
+    ...(item.musicKind ? { musicKind: item.musicKind } : {}),
   };
 }
 
@@ -149,7 +151,7 @@ export function ItemModal({ item, initialType = 'movie', onSave, onClose, onDele
       genre: draft.genre.trim(),
       year: draft.year,
       durationMin: Math.round(duration),
-      rating: Math.min(5, Math.max(0, Math.round(draft.rating))),
+      rating: Math.min(5, Math.max(0, Math.round(draft.rating * 2) / 2)),
       note: draft.note.trim(),
       symbol: draft.symbol.trim() || media.defaultSymbol,
     });
@@ -345,23 +347,11 @@ export function ItemModal({ item, initialType = 'movie', onSave, onClose, onDele
             <span className="form-label" id="rating-label">
               Оценка <span className="form-label__opt">необязательно</span>
             </span>
-            <div className="rating-input" role="group" aria-labelledby="rating-label">
-              {[1, 2, 3, 4, 5].map((value) => (
-                <button
-                  key={value}
-                  type="button"
-                  className={`rating-star ${draft.rating >= value ? 'is-on' : ''}`}
-                  onClick={() => setField('rating', draft.rating === value ? 0 : value)}
-                  aria-label={`${value} из 5`}
-                  aria-pressed={draft.rating === value}
-                >
-                  <Star size={21} fill={draft.rating >= value ? 'currentColor' : 'none'} />
-                </button>
-              ))}
-              <span className="rating-input__text">
-                {draft.rating > 0 ? `${draft.rating} из 5` : 'Пока без оценки'}
-              </span>
-            </div>
+            <StarRatingInput
+              value={draft.rating}
+              onChange={(rating) => setField('rating', rating)}
+              labelledBy="rating-label"
+            />
           </div>
 
           <div className="cover-editor">

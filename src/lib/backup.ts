@@ -66,6 +66,10 @@ function parseItem(value: unknown, index: number): Item {
   }
 
   const ratingRaw = typeof value.rating === 'number' && Number.isFinite(value.rating) ? value.rating : 0;
+  const musicKind =
+    type === 'music' && (value.musicKind === 'track' || value.musicKind === 'album')
+      ? value.musicKind
+      : undefined;
   const now = Date.now();
   const createdAt = typeof value.createdAt === 'number' && Number.isFinite(value.createdAt) ? value.createdAt : now;
   const updatedAt = typeof value.updatedAt === 'number' && Number.isFinite(value.updatedAt) ? value.updatedAt : createdAt;
@@ -80,7 +84,7 @@ function parseItem(value: unknown, index: number): Item {
     durationMin: Math.round(value.durationMin),
     moods: [...new Set(moods)],
     status: value.status as Status,
-    rating: Math.min(5, Math.max(0, Math.round(ratingRaw))),
+    rating: Math.min(5, Math.max(0, Math.round(ratingRaw * 2) / 2)),
     note: optionalText(value.note),
     favorite: Boolean(value.favorite),
     tone: typeof value.tone === 'string' && TONE_SET.has(value.tone)
@@ -91,6 +95,7 @@ function parseItem(value: unknown, index: number): Item {
       : MEDIA[type].defaultSymbol,
     ...(optionalUrl(value.coverUrl) ? { coverUrl: optionalUrl(value.coverUrl) } : {}),
     ...(optionalUrl(value.catalogId) ? { catalogId: optionalUrl(value.catalogId) } : {}),
+    ...(musicKind ? { musicKind } : {}),
     createdAt,
     updatedAt,
   };

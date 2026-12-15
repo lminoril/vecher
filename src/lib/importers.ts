@@ -234,7 +234,8 @@ export function parseLetterboxdExport(
       if (!film) continue;
       const number = Number.parseFloat(row.rating ?? '');
       if (Number.isFinite(number) && number > 0) {
-        film.rating = Math.max(1, Math.min(5, Math.round(number)));
+        const stars = number > 5 && number <= 10 ? number / 2 : number;
+        film.rating = Math.max(0.5, Math.min(5, Math.round(stars * 2) / 2));
       }
     }
   }

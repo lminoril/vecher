@@ -16,6 +16,8 @@ export default defineConfig({
       manifest: false,
       workbox: {
         globPatterns: ['**/*.{js,css,html,svg,png,woff2,webmanifest,json}'],
+        // Расширенный каталог весит больше стандартного лимита Workbox в 2 МБ.
+        maximumFileSizeToCacheInBytes: 12 * 1024 * 1024,
         navigateFallback: 'index.html',
         cleanupOutdatedCaches: true,
         clientsClaim: true,
@@ -23,11 +25,11 @@ export default defineConfig({
         runtimeCaching: [
           {
             urlPattern:
-              /^https:\/\/(images\.metahub\.space|live\.metahub\.space|is\d+-ssl\.mzstatic\.com|shared\.(?:fastly|akamai)\.steamstatic\.com)\//,
+              /^https:\/\/(images\.metahub\.space|live\.metahub\.space|is\d+-ssl\.mzstatic\.com|shared\.(?:fastly|akamai)\.steamstatic\.com|cdn-images\.dzcdn\.net)\//,
             handler: 'CacheFirst',
             options: {
               cacheName: 'vecher-posters',
-              expiration: { maxEntries: 600, maxAgeSeconds: 60 * 60 * 24 * 60 },
+              expiration: { maxEntries: 900, maxAgeSeconds: 60 * 60 * 24 * 60 },
               cacheableResponse: { statuses: [0, 200] },
             },
           },

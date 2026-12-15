@@ -3,6 +3,8 @@ dist/
 dist-pages/
 .vite/
 scripts/.catalog-cache/
+scripts/catalog-build.log
+scripts/.catalog-before-expand.json
 *.local
 .DS_Store
 Thumbs.db

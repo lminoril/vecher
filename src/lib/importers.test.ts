@@ -22,7 +22,7 @@ describe('импорт Letterboxd', () => {
     expect(result.rated).toBe(1);
     const dune = result.items.find((item) => item.id === 'letterboxd-dune-part-two');
     expect(dune?.status).toBe('done');
-    expect(dune?.rating).toBe(5);
+    expect(dune?.rating).toBe(4.5);
     expect(dune?.type).toBe('movie');
     expect(dune?.durationMin).toBe(120);
     expect(result.items.find((item) => item.id === 'letterboxd-hello-world')?.title).toBe('Hello, World');

@@ -26,6 +26,8 @@ import { plural } from '../lib/format';
 import { parseLetterboxdExport, parseSpotifyExport } from '../lib/importers';
 import type { LetterboxdImportResult, SpotifyImportResult } from '../lib/importers';
 import type { HistoryEntry, Item } from '../types';
+import { AccountPanel } from '../components/AccountPanel';
+import type { AuthActionResult, SyncState } from '../components/AccountPanel';
 import { PageHeader } from '../components/PageHeader';
 
 interface SettingsViewProps {
@@ -36,6 +38,14 @@ interface SettingsViewProps {
   missingCovers: number;
   enrichProgress: { done: number; total: number; found: number } | null;
   onEnrichCovers: () => void;
+  authReady: boolean;
+  accountEmail: string | null;
+  syncState: SyncState;
+  onSignIn: (email: string, password: string) => Promise<AuthActionResult>;
+  onSignUp: (email: string, password: string, displayName: string) => Promise<AuthActionResult>;
+  onSignOut: () => Promise<void>;
+  sharing: boolean;
+  onShareImported: () => Promise<void>;
   onResetAll: () => void;
   onNotify: (message: string) => void;
 }
@@ -75,6 +85,14 @@ export function SettingsView({
   missingCovers,
   enrichProgress,
   onEnrichCovers,
+  authReady,
+  accountEmail,
+  syncState,
+  onSignIn,
+  onSignUp,
+  onSignOut,
+  sharing,
+  onShareImported,
   onResetAll,
   onNotify,
 }: SettingsViewProps) {
@@ -278,7 +296,17 @@ export function SettingsView({
         subtitle="Резервная копия, перенос полки между браузерами и устройствами — без облака и аккаунтов."
       />
 
-      <div className="settings-grid">
+        <div className="settings-grid">
+          <AccountPanel
+            authReady={authReady}
+            accountEmail={accountEmail}
+            syncState={syncState}
+            onSignIn={onSignIn}
+            onSignUp={onSignUp}
+            onSignOut={onSignOut}
+            sharing={sharing}
+            onShareImported={onShareImported}
+          />
         <section className="panel settings-panel">
           <header className="panel__head">
             <div>
@@ -593,13 +621,13 @@ export function SettingsView({
               <Images size={18} strokeWidth={1.8} />
             </span>
             <div>
-              <h3>Обложки импортированных</h3>
+              <h3>Обложки и данные импортированных</h3>
               <p>
                 {enrichProgress
-                  ? `Подбираем обложки: ${enrichProgress.done} из ${enrichProgress.total} · найдено ${enrichProgress.found}`
+                  ? `Подбираем обложки и жанры: ${enrichProgress.done} из ${enrichProgress.total} · найдено ${enrichProgress.found}`
                   : missingCovers > 0
-                    ? `Без картинки: ${missingCovers}. Можно запустить поиск ещё раз — например, если пропал интернет.`
-                    : 'У всех импортированных карточек уже есть обложки.'}
+                    ? `Не хватает обложки или данных: ${missingCovers}. Можно запустить поиск ещё раз — например, если пропал интернет.`
+                    : 'У всех импортированных карточек уже есть обложки, жанры и настроения.'}
               </p>
             </div>
           </div>
@@ -610,7 +638,7 @@ export function SettingsView({
             disabled={missingCovers === 0 || enrichProgress !== null}
           >
             <Images size={15} />
-            {enrichProgress ? 'Подбираем…' : 'Подтянуть обложки'}
+            {enrichProgress ? 'Подбираем…' : 'Дополнить карточки'}
           </button>
         </section>
 

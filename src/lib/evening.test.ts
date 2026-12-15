@@ -47,7 +47,7 @@ describe('getCandidates', () => {
 
   it('returns the expected number of candidates for the default evening', () => {
     const candidates = getCandidates(items, DEFAULT_FILTERS);
-    expect(candidates).toHaveLength(13);
+    expect(candidates).toHaveLength(12);
   });
 
   it('never suggests something already done', () => {
@@ -64,7 +64,6 @@ describe('getCandidates', () => {
         'billie-album',
         'currents',
         'dark-side',
-        'gruppa-krovi',
         'in-rainbows',
         'stardew-valley',
         'unpacking',
@@ -72,7 +71,7 @@ describe('getCandidates', () => {
     );
 
     const music = getCandidates(items, { time: 180, mood: null, type: 'music' });
-    expect(music).toHaveLength(5);
+    expect(music).toHaveLength(4);
     expect(music.every((item) => item.type === 'music')).toBe(true);
 
     const cozyHour = getCandidates(items, { time: 60, mood: 'cozy', type: 'any' });

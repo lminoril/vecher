@@ -24,6 +24,7 @@ export function DiscoverView({ items, onAdd, onAddFromCatalog }: DiscoverViewPro
   const [typeFilter, setTypeFilter] = useState<TypeTab>('all');
   const [query, setQuery] = useState('');
   const [onlyUnfamiliar, setOnlyUnfamiliar] = useState(false);
+  const [musicFilter, setMusicFilter] = useState<'album' | 'track'>('album');
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
   const deferredQuery = useDeferredValue(query);
 
@@ -65,6 +66,10 @@ export function DiscoverView({ items, onAdd, onAddFromCatalog }: DiscoverViewPro
     const needle = deferredQuery.trim().toLocaleLowerCase('ru');
     return catalog.filter((item) => {
       if (typeFilter !== 'all' && item.type !== typeFilter) return false;
+      if (typeFilter === 'music') {
+        const isTrack = item.musicKind === 'track';
+        if (musicFilter === 'track' ? !isTrack : isTrack) return false;
+      }
       if (onlyUnfamiliar && shelfIds.has(item.id)) return false;
       if (!needle) return true;
       return [item.title, item.creator, item.genre, item.description, String(item.year ?? '')]
@@ -72,7 +77,7 @@ export function DiscoverView({ items, onAdd, onAddFromCatalog }: DiscoverViewPro
         .toLocaleLowerCase('ru')
         .includes(needle);
     });
-  }, [catalog, typeFilter, deferredQuery, onlyUnfamiliar, shelfIds]);
+  }, [catalog, typeFilter, deferredQuery, onlyUnfamiliar, shelfIds, musicFilter]);
 
   const tabs: { id: TypeTab; label: string; icon: typeof Compass }[] = [
     { id: 'all', label: 'Всё', icon: Compass },
@@ -91,6 +96,7 @@ export function DiscoverView({ items, onAdd, onAddFromCatalog }: DiscoverViewPro
     setTypeFilter('all');
     setQuery('');
     setOnlyUnfamiliar(false);
+    setMusicFilter('album');
     setVisibleCount(PAGE_SIZE);
   }
 
@@ -175,6 +181,32 @@ export function DiscoverView({ items, onAdd, onAddFromCatalog }: DiscoverViewPro
 
           <div className="library-sub">
             <div className="catalog-sub__left">
+              {typeFilter === 'music' && (
+                <div className="music-kind-switch" role="group" aria-label="Формат музыки">
+                  <button
+                    type="button"
+                    className={`music-kind-btn ${musicFilter === 'album' ? 'is-active' : ''}`}
+                    aria-pressed={musicFilter === 'album'}
+                    onClick={() => {
+                      setMusicFilter('album');
+                      setVisibleCount(PAGE_SIZE);
+                    }}
+                  >
+                    Альбомы
+                  </button>
+                  <button
+                    type="button"
+                    className={`music-kind-btn ${musicFilter === 'track' ? 'is-active' : ''}`}
+                    aria-pressed={musicFilter === 'track'}
+                    onClick={() => {
+                      setMusicFilter('track');
+                      setVisibleCount(PAGE_SIZE);
+                    }}
+                  >
+                    Треки
+                  </button>
+                </div>
+              )}
               <button
                 type="button"
                 className={`unfamiliar-toggle ${onlyUnfamiliar ? 'is-active' : ''}`}

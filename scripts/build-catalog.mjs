@@ -1,7 +1,7 @@
 // Сборка стартового каталога «Открытий» из публичных источников:
-//   кино    — Cinemeta (метаданные IMDb/TMDB), описания переводятся на русский;
-//   игры    — Steam Store API (русские описания и обложки Steam CDN);
-//   музыка  — Apple Music Charts RSS + iTunes Lookup API.
+//   кино    — Cinemeta (метаданные IMDb/TMDB), старые русские описания сохраняются;
+//   игры    — Steam Store (старые 127) + SteamSpy (остальные) и обложки Steam CDN;
+//   музыка  — Apple Music/iTunes (альбомы) + Deezer (альбомы и треки).
 //
 // Запуск: node scripts/build-catalog.mjs [--refresh]
 // Результат: public/catalog.json. Сырые ответы кэшируются в scripts/.catalog-cache.
@@ -16,10 +16,42 @@ await mkdir(cacheDir, { recursive: true });
 
 const REFRESH = process.argv.includes('--refresh');
 const USER_AGENT = 'VecherCatalogBuilder/1.0 (personal non-commercial PWA)';
-const TARGET = { movie: 170, game: 160, music: 170 };
+const TARGET = { movie: 3200, game: 560, album: 130, track: 3000 };
 // Личные предпочтения владельца: эти игры не показываем в «Открытиях».
 const EXCLUDED_GAME_RE = /\b(dota|fortnite|counter[- ]?strike|cs:?go|cs2)\b/i;
+// Русская музыка исключена по личной просьбе владельца: кириллица, русские жанры
+// и исполнители, которые в каталогах пишутся латиницей.
+const RUSSIAN_MUSIC_ARTIST_RE =
+  /^(miyagi|yasmi|icegergert|scirena|newlightchild|macan|madk1d|friendly thug|kai angel|playingtheangel|kino|zivert|basta|guf|dolphin|husky|noggano|villain|mayot|navai|terelya|anna asti|artik|zemfira|mikhail krug|gone\.fludd|scally milano|bushido|oxxxymiron)\b/i;
+function isRussianMusic(item) {
+  return (
+    /[А-Яа-яЁё]/.test(item.title + item.creator) ||
+    /русск|russian|на русском|шансон/i.test(item.genre ?? '') ||
+    RUSSIAN_MUSIC_ARTIST_RE.test(item.creator ?? '')
+  );
+}
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+// Старые русские описания из прошлой версии каталога сохраняем: переводчик может быть
+// недоступен (429), а новые описания при необходимости переведём отдельным проходом.
+let previousDescriptionById = new Map();
+let previousCatalogItems = [];
+try {
+  let oldCatalog;
+  try {
+    oldCatalog = JSON.parse(await readFile(path.join(root, 'scripts', '.catalog-before-expand.json'), 'utf8'));
+  } catch {
+    oldCatalog = JSON.parse(await readFile(path.join(root, 'public', 'catalog.json'), 'utf8'));
+  }
+  previousCatalogItems = Array.isArray(oldCatalog.items) ? oldCatalog.items : [];
+  previousDescriptionById = new Map(
+    (oldCatalog.items ?? [])
+      .filter((item) => item.type === 'movie' && item.description && /[А-Яа-яЁё]/.test(item.description))
+      .map((item) => [item.id, item.description]),
+  );
+} catch {
+  // предыдущего каталога нет — используем описания из источника
+}
 
 const TONES = {
   movie: ['amber', 'coral', 'rose', 'ocean', 'plum', 'night', 'violet', 'mint'],
@@ -273,14 +305,12 @@ function movieCreator(meta) {
 }
 
 async function buildMovies() {
-  const paths = [
-    'catalog/movie/top.json',
-    'catalog/movie/top/skip=50.json',
-    'catalog/movie/top/skip=100.json',
-    'catalog/movie/imdbRating.json',
-    'catalog/movie/imdbRating/skip=50.json',
-  ];
-  for (let year = 2025; year >= 2008; year -= 1) {
+  const paths = [];
+  for (let skip = 0; skip <= 2000; skip += 50) {
+    paths.push(`catalog/movie/top${skip === 0 ? '' : `/skip=${skip}`}.json`);
+    paths.push(`catalog/movie/imdbRating${skip === 0 ? '' : `/skip=${skip}`}.json`);
+  }
+  for (let year = 2026; year >= 1940; year -= 1) {
     paths.push(`catalog/movie/year/genre=${year}.json`);
   }
 
@@ -342,14 +372,14 @@ async function buildMovies() {
   take([...candidates].sort((a, b) => b.rating - a.rating || b.year - a.year));
   console.log(`кино: выбрано ${chosen.length} (средний рейтинг ${(chosen.reduce((sum, item) => sum + item.rating, 0) / Math.max(1, chosen.length)).toFixed(1)})`);
 
-  const descriptions = chosen.map((item) => clampText(stripHtml(item.meta.description), 600));
-  const translated = await translateAll(descriptions);
-
   return chosen.map((item, index) => {
     const { meta } = item;
     const ruGenres = [...new Set(item.genres.map((genre) => MOVIE_GENRE_RU[genre.toLowerCase()] ?? genre))];
     const durationMin = Math.round(item.runtimeMin);
-    const description = clampText(translated[index] || stripHtml(meta.description), 430);
+    const description = clampText(
+      previousDescriptionById.get(`cine-${meta.id}`) || stripHtml(meta.description),
+      430,
+    );
     return {
       id: `cine-${meta.id}`,
       title: meta.name.trim(),
@@ -401,9 +431,9 @@ function gameDuration(genreNames) {
   return 90;
 }
 
-async function buildGames() {
+async function buildGamesOld() {
   const ids = [];
-  for (const start of [0, 100]) {
+  for (const start of [0, 100, 200, 300, 400, 500, 600, 700, 800, 900, 1000]) {
     try {
       const raw = await fetchText(
         `https://store.steampowered.com/search/results/?filter=topsellers&cc=ru&l=russian&start=${start}&count=100&infinite=1`,
@@ -421,8 +451,8 @@ async function buildGames() {
   console.log(`игры: id из топа ${ids.length}`);
 
   const candidates = [];
-  const details = await mapLimit(ids, 3, async (id, index) => {
-    await sleep(180);
+  const details = await mapLimit(ids, 5, async (id) => {
+    await sleep(80);
     try {
       const data = await fetchJson(
         `https://store.steampowered.com/api/appdetails?appids=${id}&cc=ru&l=russian`,
@@ -471,6 +501,126 @@ async function buildGames() {
   return chosen
     .filter((item) => !EXCLUDED_GAME_RE.test(item.title))
     .map((item, index) => ({ ...item, tone: toneFor('game', index) }));
+}
+
+const GAME_TAG_RU = {
+  action: 'Экшен',
+  adventure: 'Приключения',
+  rpg: 'Ролевая',
+  strategy: 'Стратегия',
+  simulation: 'Симулятор',
+  indie: 'Инди',
+  casual: 'Казуальная',
+  puzzle: 'Головоломка',
+  horror: 'Хоррор',
+  multiplayer: 'Мультиплеер',
+  'co-op': 'Кооператив',
+  shooter: 'Шутер',
+  fps: 'Шутер',
+  racing: 'Гонки',
+  sports: 'Спорт',
+  sport: 'Спорт',
+  platformer: 'Платформер',
+  'open world': 'Открытый мир',
+  'story rich': 'Сюжетная',
+  atmospheric: 'Атмосферная',
+  'sci-fi': 'Фантастика',
+  fantasy: 'Фэнтези',
+  comedy: 'Комедия',
+  funny: 'Юмор',
+  'dark humor': 'Чёрный юмор',
+  roguelike: 'Рогалик',
+  roguelite: 'Рогалик',
+  'visual novel': 'Визуальная новелла',
+  mmo: 'MMO',
+  'first-person': 'От первого лица',
+  'third person': 'От третьего лица',
+  singleplayer: 'Одиночная',
+};
+
+async function buildGames() {
+  // Старые игры уже с русскими описаниями и проверенными портретными обложками.
+  const kept = previousCatalogItems
+    .filter((item) => item.type === 'game' && !EXCLUDED_GAME_RE.test(item.title))
+    .map((item) => ({ ...item }));
+  const existingIds = new Set(kept.map((item) => item.id));
+
+  let summaries = [];
+  try {
+    const raw = await fetchJson('https://steamspy.com/api.php?request=all&page=0', {
+      timeoutMs: 30000,
+      attempts: 3,
+    });
+    summaries = Object.values(raw ?? {})
+      .filter(
+        (entry) =>
+          entry &&
+          entry.appid &&
+          entry.name &&
+          !EXCLUDED_GAME_RE.test(entry.name) &&
+          Number(entry.positive) >= 200 &&
+          Number(entry.positive) / (Number(entry.positive) + Number(entry.negative) + 1) >= 0.72 &&
+          !existingIds.has(`steam-${entry.appid}`),
+      )
+      .sort((a, b) => Number(b.positive) - Number(a.positive))
+      .slice(0, 950);
+  } catch (error) {
+    console.log(`игры: SteamSpy недоступен: ${error.message}`);
+  }
+  console.log(`игры: SteamSpy кандидатов ${summaries.length}, старых ${kept.length}`);
+
+  const fresh = await mapLimit(summaries, 6, async (summary) => {
+    await sleep(70);
+    try {
+      const data = await fetchJson(
+        `https://steamspy.com/api.php?request=appdetails&appid=${summary.appid}`,
+        { timeoutMs: 20000, attempts: 2 },
+      );
+      if (!data?.name || EXCLUDED_GAME_RE.test(data.name)) return null;
+      const tagNames = Object.entries(data.tags ?? {})
+        .sort((a, b) => Number(b[1]) - Number(a[1]))
+        .map(([tag]) => tag);
+      const genreNames = tagNames.slice(0, 14);
+      const ruGenres = [
+        ...new Set(
+          tagNames
+            .map((tag) => GAME_TAG_RU[tag.toLowerCase()])
+            .filter((genre) => typeof genre === 'string' && genre.length > 0),
+        ),
+      ];
+      const genre = ruGenres.slice(0, 2).join(', ') || 'Игра';
+      const creator = String(data.developer ?? data.publisher ?? summary.developer ?? '').trim();
+      const description = `Игра «${data.name}»${creator ? ` от ${creator}` : ''}. Жанры: ${ruGenres.slice(0, 3).join(', ') || 'разные'}. ${Number(data.positive) || Number(summary.positive) || 0} положительных отзывов в Steam.`;
+      return {
+        id: `steam-${summary.appid}`,
+        title: String(data.name).trim(),
+        creator,
+        type: 'game',
+        genre,
+        year: null,
+        durationMin: gameDuration(genreNames),
+        moods: gameMoods(genreNames),
+        description: clampText(description, 430),
+        coverUrl: `https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/${summary.appid}/library_600x900.jpg`,
+        tone: 'violet',
+        symbol: '🎮',
+        source: 'steam',
+      };
+    } catch {
+      return null;
+    }
+  });
+  const newCandidates = fresh.filter(Boolean);
+  const checked = await mapLimit(newCandidates, 10, async (item) => ({
+    item,
+    ok: await urlWorks(item.coverUrl),
+  }));
+  const freshGames = checked.filter((entry) => entry.ok).map((entry) => entry.item);
+  console.log(`игры: SteamSpy подробностей ${newCandidates.length}, с обложкой ${freshGames.length}`);
+
+  const chosen = [...kept, ...freshGames].slice(0, TARGET.game);
+  console.log(`игры: выбрано ${chosen.length}`);
+  return chosen.map((item, index) => ({ ...item, tone: toneFor('game', index) }));
 }
 
 // ---------------------------------------------------------------------------
@@ -551,8 +701,8 @@ function albumDescription(artist, year, genre, trackCount) {
   return text;
 }
 
-async function buildMusic() {
-  const markets = ['ru', 'us', 'gb'];
+async function buildMusicAlbums() {
+  const markets = ['us', 'gb', 'de', 'fr'];
   const charts = {};
   for (const market of markets) {
     try {
@@ -569,14 +719,14 @@ async function buildMusic() {
 
   const picked = [];
   const seen = new Set();
-  for (let rank = 0; rank < 100 && picked.length < TARGET.music; rank += 1) {
+  for (let rank = 0; rank < 100 && picked.length < TARGET.album; rank += 1) {
     for (const market of markets) {
       const entry = charts[market]?.[rank];
       if (!entry || seen.has(String(entry.id))) continue;
       if (/ - Single$/i.test(entry.name ?? '') || / - EP$/i.test(entry.name ?? '')) continue;
       seen.add(String(entry.id));
       picked.push(entry);
-      if (picked.length >= TARGET.music) break;
+      if (picked.length >= TARGET.album) break;
     }
   }
   console.log(`музыка: выбрано из чартов ${picked.length}`);
@@ -628,7 +778,141 @@ async function buildMusic() {
       symbol: '💿',
       source: 'itunes',
     };
-  });
+  }).filter((item) => !isRussianMusic(item));
+}
+
+// ---------------------------------------------------------------------------
+// Музыкальные треки (Deezer)
+// ---------------------------------------------------------------------------
+
+const DEEZER_GENRES = [
+  { id: 132, name: 'Поп' },
+  { id: 116, name: 'Хип-хоп' },
+  { id: 152, name: 'Рок' },
+  { id: 113, name: 'Танцевальная' },
+  { id: 165, name: 'R&B/Соул' },
+  { id: 85, name: 'Альтернатива' },
+  { id: 106, name: 'Электроника' },
+  { id: 129, name: 'Джаз' },
+  { id: 84, name: 'Кантри' },
+  { id: 464, name: 'Метал' },
+  { id: 169, name: 'Соул и фанк' },
+  { id: 98, name: 'Классика' },
+  { id: 466, name: 'Фолк' },
+  { id: 153, name: 'Блюз' },
+  { id: 144, name: 'Регги' },
+  { id: 197, name: 'Латиноамериканская' },
+  { id: 122, name: 'Реггетон' },
+  { id: 186, name: 'Христианская музыка' },
+  { id: 95, name: 'Детская музыка' },
+  { id: 173, name: 'Саундтрек' },
+  { id: 67, name: 'Сальса' },
+  { id: 65, name: 'Традиционная мексиканская' },
+  { id: 2, name: 'Африканская' },
+  { id: 16, name: 'Азиатская' },
+  { id: 75, name: 'Бразильская' },
+  { id: 81, name: 'Индийская' },
+  { id: 71, name: 'Кумбия' },
+];
+
+function trackText(value) {
+  return String(value ?? '')
+    .normalize('NFKD')
+    .replace(/\p{M}/gu, '')
+    .toLocaleLowerCase('ru')
+    .replace(/[^\p{L}\p{N}]+/gu, ' ')
+    .trim();
+}
+
+async function buildMusicTracks() {
+  const tracks = [];
+  const seen = new Set();
+  const addTrack = (track, genreName) => {
+    if (!track?.id || !track.title || !track.artist?.name || !track.album?.title) return;
+    const coverUrl = String(track.album.cover_xl ?? track.album.cover_big ?? '').trim();
+    if (!coverUrl) return;
+    const creator = String(track.artist.name).trim();
+    const title = String(track.title).trim();
+    const key = `${trackText(creator)}|${trackText(title)}`;
+    if (seen.has(key)) return;
+    const durationSec = Number(track.duration) || 0;
+    const durationMin = Math.max(1, Math.round((durationSec || 180) / 60));
+    const candidate = {
+      id: `track-deezer-${track.id}`,
+      title,
+      creator,
+      type: 'music',
+      musicKind: 'track',
+      genre: genreName,
+      year: null,
+      durationMin,
+      moods: musicMoods(genreName),
+      description: clampText(`Трек «${title}» — ${creator}. Альбом «${track.album.title}».`, 430),
+      coverUrl,
+      tone: toneFor('music', tracks.length),
+      symbol: '🎵',
+      source: 'deezer',
+    };
+    if (isRussianMusic(candidate)) return;
+    seen.add(key);
+    tracks.push(candidate);
+  };
+
+  for (const genre of DEEZER_GENRES) {
+    if (tracks.length >= TARGET.track) break;
+    try {
+      const chart = await fetchJson(
+        `https://api.deezer.com/chart/${genre.id}/tracks?limit=100`,
+        { timeoutMs: 30000, attempts: 3 },
+      );
+      for (const track of chart?.data ?? []) addTrack(track, genre.name);
+    } catch (error) {
+      console.log(`  Deezer-чарт ${genre.name}: ${error.message}`);
+    }
+    if (tracks.length >= TARGET.track) break;
+
+    let artists = [];
+    try {
+      const data = await fetchJson(
+        `https://api.deezer.com/genre/${genre.id}/artists?limit=50`,
+        { timeoutMs: 30000, attempts: 3 },
+      );
+      artists = (data?.data ?? []).slice(0, 50);
+    } catch (error) {
+      console.log(`  Deezer-артисты ${genre.name}: ${error.message}`);
+    }
+    const topLists = await mapLimit(artists, 4, async (artist) => {
+      await sleep(120);
+      try {
+        const data = await fetchJson(
+          `https://api.deezer.com/artist/${artist.id}/top?limit=20`,
+          { timeoutMs: 30000, attempts: 2 },
+        );
+        return data?.data ?? [];
+      } catch {
+        return [];
+      }
+    });
+    for (const list of topLists) {
+      for (const track of list) addTrack(track, genre.name);
+      if (tracks.length >= TARGET.track) break;
+    }
+    console.log(`музыка: треков ${tracks.length}/${TARGET.track} (${genre.name})`);
+  }
+  return tracks.slice(0, TARGET.track);
+}
+
+async function buildMusic() {
+  console.log('музыка: альбомы…');
+  const savedAlbums = previousCatalogItems
+    .filter((item) => item.type === 'music' && item.musicKind !== 'track' && !isRussianMusic(item))
+    .slice(0, TARGET.album);
+  const albums = savedAlbums.length > 0 ? savedAlbums : await buildMusicAlbums();
+  console.log(`музыка: альбомов без русской музыки ${albums.length}`);
+  console.log('музыка: треки…');
+  const tracks = await buildMusicTracks();
+  console.log(`музыка: треков ${tracks.length}`);
+  return [...albums, ...tracks];
 }
 
 // ---------------------------------------------------------------------------
@@ -653,7 +937,7 @@ for (let index = 0; index < maxLength; index += 1) {
 const catalog = {
   version: 1,
   generatedAt: new Date().toISOString(),
-  sources: ['Cinemeta (IMDb/TMDB), Steam Store, Apple Music Charts / iTunes Search'],
+  sources: ['Cinemeta (IMDb/TMDB), Steam Store, Apple Music Charts / iTunes Search, Deezer'],
   items: interleaved,
 };
 

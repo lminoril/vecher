@@ -1,5 +1,7 @@
 import type { CatalogFile, CatalogItem, Item } from '../types';
 import { MEDIA_TYPES, MOOD_IDS, TONE_IDS } from '../types';
+import { catalogKeyFor } from './catalogKeys';
+import { fetchSharedRows } from './cloud';
 
 function isCatalogItem(value: unknown): value is CatalogItem {
   if (typeof value !== 'object' || value === null) return false;
@@ -21,7 +23,8 @@ function isCatalogItem(value: unknown): value is CatalogItem {
     typeof item.tone === 'string' &&
     (TONE_IDS as readonly string[]).includes(item.tone) &&
     typeof item.symbol === 'string' &&
-    typeof item.source === 'string'
+    typeof item.source === 'string' &&
+    (item.musicKind === undefined || item.musicKind === 'album' || item.musicKind === 'track')
   );
 }
 
@@ -34,7 +37,22 @@ export async function loadCatalog(signal?: AbortSignal): Promise<CatalogItem[]> 
   if (file.version !== 1 || !Array.isArray(file.items) || !file.items.every(isCatalogItem)) {
     throw new Error('Каталог повреждён');
   }
-  return file.items;
+  const staticItems = file.items as CatalogItem[];
+  let shared: CatalogItem[] = [];
+  try {
+    const rows = await fetchSharedRows();
+    const seen = new Set(staticItems.map((item) => catalogKeyFor(item)));
+    for (const row of rows) {
+      if (!isCatalogItem(row.item)) continue;
+      const key = row.catalog_key || catalogKeyFor(row.item);
+      if (seen.has(key)) continue;
+      seen.add(key);
+      shared.push({ ...row.item, id: `community-${row.id}`, source: 'community' });
+    }
+  } catch {
+    // Без сети приложение продолжает работать со встроенным каталогом.
+  }
+  return [...staticItems, ...shared];
 }
 
 export function catalogItemToItem(catalog: CatalogItem, id: string, now: number): Item {
@@ -55,6 +73,7 @@ export function catalogItemToItem(catalog: CatalogItem, id: string, now: number)
     symbol: catalog.symbol,
     coverUrl: catalog.coverUrl,
     catalogId: catalog.id,
+    ...(catalog.musicKind ? { musicKind: catalog.musicKind } : {}),
     createdAt: now,
     updatedAt: now,
   };

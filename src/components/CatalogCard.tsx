@@ -13,6 +13,8 @@ interface CatalogCardProps {
 export function CatalogCard({ item, onShelf, onAdd }: CatalogCardProps) {
   const meta = MEDIA[item.type];
   const Icon = meta.icon;
+  const typeLabel =
+    item.type === 'music' ? (item.musicKind === 'track' ? 'Трек' : 'Альбом') : meta.typeLabel;
 
   return (
     <article className="catalog-card" data-type={item.type}>
@@ -23,7 +25,7 @@ export function CatalogCard({ item, onShelf, onAdd }: CatalogCardProps) {
         <div className="catalog-card__top">
           <span className="catalog-card__type">
             <Icon size={12} strokeWidth={2} />
-            {meta.typeLabel}
+            {typeLabel}
             {item.year ? ` · ${item.year}` : ''}
           </span>
           <span className="catalog-card__duration">

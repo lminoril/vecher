@@ -40,7 +40,7 @@ async function makePage() {
     unfamiliarPressed: document.querySelector('.source-btn[aria-pressed="true"]')?.textContent?.trim(),
   }));
   console.log('after accepting unfamiliar:', stored);
-  if (stored.items !== 19 || stored.history !== 3) problems.push('accepted unfamiliar item was not saved correctly');
+  if (stored.items !== 18 || stored.history !== 3) problems.push('accepted unfamiliar item was not saved correctly');
   await context.close();
 }
 
